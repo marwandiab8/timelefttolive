@@ -6,7 +6,7 @@
 
 Hosting deployed to production from `fix/kids-weeks-handover` (on top of `docs/year-in-review-live`). Served bundle `index-B9-KseT1.js`. Functions, rules and indexes are unchanged. Merge that branch to bring `main` level with production.
 
-- "With the boys" on the life calendar: the handover day no longer counts, and a square is coloured only with 4 or more days with you. Checked signed in: ages 45, 46, 47, 49, 50, 51 alternate; age 48 (squares Friday to Thursday) is 3 and 3 every week, so it is all plain.
+- "With the boys" on the life calendar: a square is coloured only with 4 or more days with you (the handover day counts). Squares start on the birthday's weekday, so with a 7-day square exactly one of two neighbours reaches 4 and every year alternates; checked for ages 45 to 51 (ages 46 to 49 have squares starting Wednesday to Saturday). An earlier deploy the same afternoon also left out the handover day, which made age 48 (Friday-to-Thursday squares, 3 and 3) all plain; that is reverted.
 - Set the custody schedule's start (`since`) to 2020-10-20 in the live profile.
 
 ## Deployed (2026-11-15, evening)

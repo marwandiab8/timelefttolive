@@ -1,6 +1,5 @@
-import { ratingLabel, RATINGS } from './weeklyReview.js';
-import { getCustodyWeekStatus } from './custodyUtils.js';
-import { formatDateId, parseDateId } from './dateUtils.js';
+import { countDaysWithKids, ratingLabel, RATINGS } from './weeklyReview.js';
+import { formatDateId } from './dateUtils.js';
 
 // The life calendar can colour the weeks already lived by something other than events: how the week went (its weekly
 // review) or how many of its days the kids were with you. Everything here is pure; LifeHeatmap draws the result.
@@ -24,8 +23,10 @@ export const RATING_COLORS = Object.freeze({
 
 export const KIDS_COLOR = '#ef9a6b';
 
-// The fewest days with the kids (handover day left out) for a square to be coloured as a week with them. The squares
-// start on your birthday's weekday, so most years they straddle a handover and hold part of two stretches.
+// The fewest days with the kids for a square to be coloured as a week with them. The squares start on your birthday's
+// weekday, so most years they straddle a handover and hold part of two stretches. A square has 7 days, so with an
+// every-other-week schedule exactly one of two neighbouring squares reaches 4: they alternate in every year, whatever
+// weekday the squares start on, and a square holding only the handover day stays plain.
 export const KIDS_MIN_DAYS = 4;
 
 export const ratingLegend = () => RATINGS.map((rating) => ({ label: rating.label, color: RATING_COLORS[rating.value] }));
@@ -64,7 +65,7 @@ export function buildLivedWeekMarks({ mode, weeks, reviews = {}, custodySchedule
       if (fill || dot || label) marks.set(start, { fill, dot, label });
       continue;
     }
-    const counted = custodyReady ? countColouredDaysWithKids(custodySchedule, days) : 0;
+    const counted = custodyReady ? countDaysWithKids(custodySchedule, { start, end }) : 0;
     // A square only counts as a week with them when they were with you for most of it.
     const withKids = counted >= KIDS_MIN_DAYS ? counted : 0;
     if (!withKids && !dot) continue;
@@ -75,18 +76,6 @@ export function buildLivedWeekMarks({ mode, weeks, reviews = {}, custodySchedule
     });
   }
   return marks;
-}
-
-/**
- * Days of the week the kids were with you, for the calendar: the handover day a stretch with you begins on is left
- * out, since they arrive partway through it. A square whose only day with them is that handover stays uncoloured.
- */
-function countColouredDaysWithKids(custodySchedule, dayIdsInWeek) {
-  return dayIdsInWeek.filter((dateId) => {
-    if (dateId < custodySchedule.since) return false;
-    const status = getCustodyWeekStatus(custodySchedule, parseDateId(dateId));
-    return Boolean(status?.withYou) && (status.always || status.start !== dateId);
-  }).length;
 }
 
 /** Stronger the more of the week they were with you: a single day still shows, a whole week is the full colour. */
