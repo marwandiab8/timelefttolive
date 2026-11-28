@@ -2,6 +2,13 @@
 
 **2026-11-15, evening: PR #7 merged. `main` (c08d80b) is level with production.** Hosting, the activity-entry functions, the Firestore rules and the index overrides were redeployed from `main` right after the merge; PR #6 and the earlier branches are all contained in it. The "merge that PR" notes in the sections below are done.
 
+## Deployed (2026-11-28, afternoon)
+
+Hosting deployed to production from `fix/kids-weeks-handover` (on top of `docs/year-in-review-live`). Served bundle `index-B9-KseT1.js`. Functions, rules and indexes are unchanged. Merge that branch to bring `main` level with production.
+
+- "With the boys" on the life calendar: the handover day no longer counts, and a square is coloured only with 4 or more days with you. Checked signed in: ages 45, 46, 47, 49, 50, 51 alternate; age 48 (squares Friday to Thursday) is 3 and 3 every week, so it is all plain.
+- Set the custody schedule's start (`since`) to 2020-10-20 in the live profile.
+
 ## Deployed (2026-11-15, evening)
 
 Hosting, the functions `deleteActivityEntry`, `restoreActivityEntry` and `cleanupLifeEventIngestionArtifacts`, the Firestore rules and the index overrides deployed to production from `feat/crystal-wheel` at `141a646` (PR #7). Served bundle `index-CllxvMUW.js`.
