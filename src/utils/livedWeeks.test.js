@@ -52,16 +52,41 @@ describe('buildLivedWeekMarks', () => {
     expect(marks.size).toBe(3);
   });
 
-  it('colours weeks by the days with the kids, from the day the schedule began', () => {
-    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: custody });
+  it('colours squares with the kids for 4 or more days, leaving out the handover day', () => {
+    // Your weeks run Saturday to Friday from Nov 7 and Nov 21; the squares run Thursday to Wednesday.
+    const saturdays = { ...custody, nextStartDate: '2026-11-21' };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: saturdays });
+    // Nov 21 to 25 are yours, but the handover Saturday (Nov 21) doesn't count: 4 days.
     expect(marks.get('2026-11-19')).toEqual({ fill: kidsFill(4, 7), dot: false, label: '4 days with the boys' });
-    expect(marks.get('2026-11-26')).toEqual({ fill: kidsFill(3, 7), dot: false, label: '3 days with the boys' });
-    // Your weeks run Sunday to Saturday from Nov 8 and Nov 22; the squares run Thursday to Wednesday.
-    expect(marks.get('2026-11-12')).toEqual({ fill: kidsFill(3, 7), dot: false, label: '3 days with the boys' });
     expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(4, 7), dot: false, label: '4 days with the boys' });
-    // Oct 29 to 31 were your days, but before the schedule began on Nov 1.
-    expect(marks.has('2026-10-29')).toBe(false);
-    expect(marks.size).toBe(4);
+    // Nov 12 and 13, and Nov 26 and 27: too few to count as a week with them.
+    expect(marks.has('2026-11-12')).toBe(false);
+    expect(marks.has('2026-11-26')).toBe(false);
+    expect(marks.size).toBe(2);
+  });
+
+  it('leaves a square uncoloured when its only day with the kids is the handover, or before the schedule began', () => {
+    // Your weeks run Wednesday to Tuesday from Nov 4 and Nov 18; the squares run Thursday to Wednesday.
+    const wednesdays = { ...custody, nextStartDate: '2026-11-18' };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: wednesdays });
+    expect(marks.get('2026-11-19')).toEqual({ fill: kidsFill(6, 7), dot: false, label: '6 days with the boys' });
+    expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(6, 7), dot: false, label: '6 days with the boys' });
+    expect(marks.has('2026-11-12')).toBe(false); // only Wed Nov 18, the handover
+    expect(marks.has('2026-10-29')).toBe(false); // only Wed Nov 4, the handover
+    // Oct 22 to 27 were your days, but before the schedule began on Nov 1.
+    expect(marks.has('2026-10-22')).toBe(false);
+  });
+
+  it('keeps the written-down dot on a square with too few days with the kids', () => {
+    // Your weeks run Sunday to Saturday; every Thursday-to-Wednesday square holds 3 counted days.
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: custody, writtenDateIds: new Set(['2026-11-20']) });
+    expect([...marks.entries()]).toEqual([['2026-11-19', { fill: null, dot: true, label: '' }]]);
+  });
+
+  it('counts every day when the kids are always with you', () => {
+    const always = { ...custody, withParentWeeks: 2 };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: always });
+    expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(7, 7), dot: false, label: '7 days with the boys' });
   });
 
   it('colours nothing for the kids until the schedule has its start date', () => {
