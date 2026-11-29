@@ -15,6 +15,7 @@
     "backfill:life-events": "node scripts/backfillCanonicalLifeEvents.js",
     "enrich:gridline-journals": "node scripts/enrichGridlineJournalLifeEvents.js",
     "import:lc-export": "node scripts/importLcExport.js",
+    "rebuild:activity-totals": "node scripts/rebuildActivityTotals.js",
     "sync:calendar-life-events": "node scripts/syncCalendarLifeEvents.js",
     "migrate:heights": "node scripts/migrateHeightDetails.js",
     "staging:fixture:create": "node scripts/staging-fixture.js create --project timelefttolive-stg-go --token-file .staging-fixture-token",

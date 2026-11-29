@@ -22,7 +22,15 @@ import { addYears, formatDateId } from '../utils/dateUtils.js';
 import { normalizeChild } from '../utils/childInfo.js';
 import { defaultCustodySchedule } from '../utils/custodyUtils.js';
 import { loadActivityJournalDetails } from '../services/activityJournal.js';
-import { getLocalDayBounds } from '../utils/lifeEventUtils.js';
+import { buildActivityTallies, getActivityTallyRange, getLocalDateId, getLocalDayBounds } from '../utils/lifeEventUtils.js';
+import { createActivityTotalsStore } from '../services/activityTotalsStore.js';
+import {
+  TOTALS_MARGIN_MS,
+  buildTotalsSegment,
+  getOpenTotalsBounds,
+  loadClosedTotals,
+  mergeTotalsSegments
+} from '../utils/activityTotals.js';
 
 const defaultSettings = {
   pastColor: '#46505c',
@@ -229,38 +237,67 @@ export function useLifeEventsOnDays(calendarId, dateIds, enabled = true) {
   return { byDay, error };
 }
 
-export function useAllLifeEvents(calendarId, enabled = true) {
-  const [lifeEvents, setLifeEvents] = useState([]);
-  const [loading, setLoading] = useState(Boolean(calendarId && enabled));
-  const [error, setError] = useState('');
+// Set at build time from the tally code (vite.config.js, scripts/activityTotalsVersion.mjs): kept yearly totals
+// built by different tally code are rebuilt rather than shown.
+const ACTIVITY_TOTALS_VERSION = typeof __ACTIVITY_TOTALS_VERSION__ === 'string' ? __ACTIVITY_TOTALS_VERSION__ : 'dev';
 
+/**
+ * My totals for a range (All time, This year, 30 days, 7 days). The shorter ranges read their own events live. All
+ * time reads the open years live and takes each closed year from its kept summary (src/utils/activityTotals.js),
+ * rebuilding a year only when it is missing or has changed, so it doesn't read every life event each time.
+ */
+export function useActivityTotals(calendar, rangeId, now, enabled = true) {
+  const calendarId = calendar?.id || '';
+  const ownerUid = calendar?.ownerUid || '';
+  const allTime = rangeId === 'all';
+  const today = getLocalDateId(now);
+  // Fixed for the day, so the live query isn't replaced on every minute's tick of `now`.
+  const span = useMemo(() => {
+    const range = getActivityTallyRange(rangeId, now);
+    const open = getOpenTotalsBounds(now);
+    return {
+      range,
+      open,
+      liveFrom: new Date((allTime ? open.start : range.start).getTime() - TOTALS_MARGIN_MS),
+      liveTo: new Date(open.end.getTime() + TOTALS_MARGIN_MS)
+    };
+  }, [allTime, rangeId, today]);
+  const live = useLifeEvents(calendarId, span.liveFrom, span.liveTo, enabled);
+
+  const closedKey = enabled && allTime && calendarId ? `${calendarId}|${ownerUid}|${span.open.start.getTime()}` : '';
+  const [closed, setClosed] = useState({ key: '', segments: [], loading: false, error: '' });
   useEffect(() => {
-    if (!calendarId || !enabled) {
-      setLifeEvents([]);
-      setLoading(false);
-      setError('');
-      return undefined;
-    }
-
-    setLoading(true);
-    setError('');
-    const lifeEventsQuery = query(
-      collection(db, 'lifeCalendars', calendarId, 'lifeEvents'),
-      orderBy('occurredAt', 'asc')
-    );
-
-    return onSnapshot(lifeEventsQuery, (snapshot) => {
-      setLifeEvents(snapshot.docs.map((eventDoc) => ({ id: eventDoc.id, ...eventDoc.data() })));
-      setLoading(false);
-      setError('');
-    }, (err) => {
-      setLifeEvents([]);
-      setLoading(false);
-      setError(err.message);
+    if (!closedKey) return undefined;
+    let cancelled = false;
+    setClosed((current) => ({ ...current, key: closedKey, loading: true, error: '' }));
+    loadClosedTotals(createActivityTotalsStore(db, calendarId), {
+      version: ACTIVITY_TOTALS_VERSION,
+      now: new Date(),
+      calendarId,
+      ownerUid,
+      includeActive: true
+    }).then((result) => {
+      if (cancelled) return;
+      if (result.saveErrors.length) console.warn('My totals: rebuilt years could not be kept', result.saveErrors);
+      setClosed({ key: closedKey, segments: result.segments, loading: false, error: '' });
+    }).catch((err) => {
+      if (!cancelled) setClosed({ key: closedKey, segments: [], loading: false, error: err.message });
     });
-  }, [calendarId, enabled]);
+    return () => { cancelled = true; };
+  }, [closedKey]);
 
-  return { lifeEvents, loading, error };
+  const tallies = useMemo(() => {
+    const options = { calendarId, includeActive: true, now, ownerUid };
+    if (!allTime) return buildActivityTallies(live.lifeEvents, { ...options, range: span.range });
+    return mergeTotalsSegments([...closed.segments, buildTotalsSegment(live.lifeEvents, span.open, options)]);
+  }, [allTime, calendarId, closed.segments, live.lifeEvents, now, ownerUid, span]);
+
+  const closedLoading = allTime && (closed.key !== closedKey || closed.loading);
+  return {
+    tallies,
+    loading: live.loading || closedLoading,
+    error: live.error || (allTime ? closed.error : '')
+  };
 }
 
 export function useConnectedSources(calendarId, enabled = true) {

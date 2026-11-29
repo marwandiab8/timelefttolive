@@ -113,6 +113,18 @@ service cloud.firestore {
       }
 
       // Deleted activities wait here for 90 days; the owner reads the list, only the restore function writes.
+      // My totals' kept yearly tallies, built by the owner's app from the life events it can read
+      // (src/utils/activityTotals.js). Derived data: a bad one only misstates the owner's own totals.
+      match /activityTotals/{summaryId} {
+        allow read, write: if isOwner(calendarId);
+      }
+
+      // The years a life-event write changed, marked by the markActivityTotalsChanged function only.
+      match /activityTotalsChanges/{year} {
+        allow read: if isOwner(calendarId);
+        allow write: if false;
+      }
+
       match /lifeEventRecycleBin/{eventId} {
         allow read: if isOwner(calendarId);
         allow write: if false;

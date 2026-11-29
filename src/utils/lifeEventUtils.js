@@ -2256,12 +2256,15 @@ export function buildActivityTallies(events, options = {}) {
     });
   });
 
-  return [...tallies.values()].sort((left, right) => (
-    right.totalSeconds - left.totalSeconds
+  return [...tallies.values()].sort(compareActivityTallies);
+}
+
+/** The order My totals lists tallies in: most time, then most entries, then most sessions, then by name. */
+export function compareActivityTallies(left, right) {
+  return right.totalSeconds - left.totalSeconds
     || right.entryCount - left.entryCount
     || right.sessionCount - left.sessionCount
-    || left.label.localeCompare(right.label)
-  ));
+    || left.label.localeCompare(right.label);
 }
 
 export function filterLifeEvents(events, selection) {
