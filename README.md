@@ -100,6 +100,8 @@ npm run build
 firebase deploy --only hosting,functions,firestore,storage --project YOUR_FIREBASE_PROJECT_ID
 ```
 
+Production deploys are checked first (`scripts/deploy-check.mjs`, the hosting and functions predeploy in `firebase.json`). They stop unless what is deployed is committed and pushed to GitHub. For hosting, `dist` must also be a fresh `npm run build` of that commit, made with `VITE_FIREBASE_VAPID_KEY` in `.env` (without it the digest notifications stop), and must contain the commit that is live now, so a deploy from one machine can't remove work deployed from another. Every build writes `dist/build-info.json` (commit, mode, whether the web-push key was set), so `https://timelefttolive.web.app/build-info.json` shows what is live. To roll back, deploy a revert commit or use the Hosting console. Staging deploys only need a `build:staging` build.
+
 The Hosting config serves the Vite `dist` folder and rewrites all routes to `index.html`, except the `/api/...` routes listed under [Cloud Functions](#cloud-functions), which are rewritten to functions. Deploy `functions` together with `hosting`, otherwise those API routes have no backend.
 
 Always pass `--project` explicitly. `.firebaserc` defines `production` (`timelefttolive`) and `staging` (`timelefttolive-stg-go`) aliases, and `npm run build:staging` builds against staging and refuses to embed the production project. See [docs/timelefttolive-life-event-ingestion-staging-plan.md](docs/timelefttolive-life-event-ingestion-staging-plan.md).

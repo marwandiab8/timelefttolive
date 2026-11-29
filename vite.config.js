@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { activityTotalsVersion } from './scripts/activityTotalsVersion.mjs';
+import { buildInfoPlugin } from './scripts/deploy-check.mjs';
 
 // `npm run dev:emulators` (vite --mode emulators) points the app at the local Firebase emulators. These are the demo
 // project's placeholder settings, not secrets; they are set here rather than on the command line so the script works
@@ -17,8 +18,10 @@ const EMULATOR_ENV = {
 
 export default defineConfig(({ mode }) => {
   if (mode === 'emulators') Object.assign(process.env, EMULATOR_ENV);
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react()],
+    // build-info.json (commit, mode, web-push key present) is what scripts/deploy-check.mjs checks before a deploy.
+    plugins: [react(), buildInfoPlugin({ mode, webPushKey: env.VITE_FIREBASE_VAPID_KEY })],
     define: {
       __ACTIVITY_TOTALS_VERSION__: JSON.stringify(activityTotalsVersion())
     },

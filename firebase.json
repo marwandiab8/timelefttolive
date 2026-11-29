@@ -1,7 +1,7 @@
 {
   "functions": {
     "source": "functions",
-    "predeploy": ["node scripts/copy-functions-shared.mjs"]
+    "predeploy": ["node scripts/deploy-check.mjs functions", "node scripts/copy-functions-shared.mjs"]
   },
   "firestore": {
     "rules": "firestore.rules",
@@ -11,6 +11,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
+    "predeploy": ["node scripts/deploy-check.mjs hosting"],
     "public": "dist",
     "ignore": [
       "firebase.json",
