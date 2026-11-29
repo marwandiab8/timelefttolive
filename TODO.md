@@ -1,5 +1,12 @@
 # To finish later
 
+## Deployed (2026-11-29, afternoon): the deploy check (PR #24)
+
+Hosting deployed from `main` at `14a623b` (PR #24 merged), the first deploy through `scripts/deploy-check.mjs`. `https://timelefttolive.web.app/build-info.json` now names the live commit, so from here on a production hosting deploy stops unless its commit contains it (checked: from `8bfb911`, which doesn't, it refused). Functions, rules and indexes are unchanged.
+
+- **On the Surface:** `git switch main` and `git pull` there before the next deploy, or it deploys without the check.
+- `npm run test:frontend` 523 pass, `npm run test:staging-tools` 21 pass.
+
 ## Deployed (2026-11-29): Life Cycle history and kept yearly totals (PR #23)
 
 **PR #23 merged on 2026-11-29; `main` is level with production.** Hosting, the Firestore rules and `markActivityTotalsChanged` were redeployed from `main` right after the merge. PR #23 also brought in `fix/kids-weeks-handover` and `docs/year-in-review-live` (PR #22).
