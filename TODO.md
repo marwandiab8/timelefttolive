@@ -1,5 +1,14 @@
 # To finish later
 
+## Deployed, partly (2026-11-29): Life Cycle history and kept yearly totals (PR #23)
+
+From `claude/adoring-faraday-1dc5ln` at `07eace6`: the Firestore rules (adds `activityTotals`, `activityTotalsChanges`; otherwise identical to the live rules, which matched `main`) and the new function `markActivityTotalsChanged` only. Hosting was **not** deployed and the import was **not** run.
+
+- **Why hosting waits:** the live site (released 2026-11-28 17:50, bundle `index-B2yOQTGd.js`) has changes that are in no branch on GitHub, apparently deployed from the Windows machine: a lived week is coloured for the kids only from 4 days (`Q3=4` in the bundle), and iPhone home-screen checks. Deploying hosting from this branch would remove them. Push that work, merge it into this branch (or main, then this branch), then deploy.
+- **Then, in order:** `firebase deploy --only hosting`; `npm run import:lc-export -- --project timelefttolive --file ~/Downloads/LC_export.csv` (dry run: cutoff 2026-08-05 4:55 PM, 39,461 of 40,533 stays), the same with `--apply`; at least 30 minutes after it finishes, `npm run rebuild:activity-totals -- --project timelefttolive --apply` from the deployed commit. Handover agreed on 2026-11-29: everything at 5 Aug, not per slice (so Aug 5 to Sep 16 has no sleep and Aug 5 to Sep 24 no drives).
+- Until hosting is deployed, nothing changes for the app: the old My totals still reads every life event, and the function only writes marks.
+- Found on the way: three GridlineAI life events have no `occurredAt` (an `arrive_gym` created 2026-09-26, a `leave_work` 2026-11-02, a `leave_location` "Visit at Costco, Brampton" 2026-11-25); they show nowhere. `npm run test:frontend`: `weeklyReview.test.js` "for every day of several years" times out at 5 s on this Linux machine, also without these changes.
+
 **2026-11-15, evening: PR #7 merged. `main` (c08d80b) is level with production.** Hosting, the activity-entry functions, the Firestore rules and the index overrides were redeployed from `main` right after the merge; PR #6 and the earlier branches are all contained in it. The "merge that PR" notes in the sections below are done.
 
 ## Deployed (2026-11-15, evening)
