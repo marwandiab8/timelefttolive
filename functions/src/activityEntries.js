@@ -41,7 +41,9 @@ async function editActivityEntry(db, uid, data = {}) {
   const calendarId = cleanString(data.calendarId, "calendarId", 200);
   const eventId = cleanString(data.eventId, "eventId", 200);
   if (!calendarId || !eventId) fail("invalid-argument", "calendarId and eventId are required.");
-  const linkedEventId = cleanString(data.linkedEventId ?? undefined, "linkedEventId", 200);
+  // A stay with its own start and end shows as a session whose start and end are the same record: one event, not a pair.
+  const requestedLinkedId = cleanString(data.linkedEventId ?? undefined, "linkedEventId", 200);
+  const linkedEventId = requestedLinkedId && requestedLinkedId !== eventId ? requestedLinkedId : undefined;
   const calendarRef = db.collection("lifeCalendars").doc(calendarId);
   const eventRef = calendarRef.collection("lifeEvents").doc(eventId);
   const linkedEventRef = linkedEventId ? calendarRef.collection("lifeEvents").doc(linkedEventId) : null;
@@ -56,6 +58,9 @@ async function editActivityEntry(db, uid, data = {}) {
     const startAt = asDate(data.startAt === undefined ? current.startAt : data.startAt, "startAt");
     const occurredAt = asDate(data.occurredAt === undefined ? current.occurredAt : data.occurredAt, "occurredAt") || startAt;
     const endAt = asDate(data.endAt === undefined ? current.endAt : data.endAt, "endAt");
+    // An edit never leaves a dated event without a time: it would drop off the wheel, the timeline and the totals
+    // without a trace, which is how three events vanished between Sep and Nov 2026. Removing one is what delete is for.
+    if (!occurredAt && current.occurredAt) fail("invalid-argument", "An activity can't be left without a time. To remove it, delete it.");
     if (startAt && endAt && endAt < startAt) fail("invalid-argument", "End time cannot be earlier than start time.");
     let durationSeconds = data.durationSeconds === undefined ? current.durationSeconds : data.durationSeconds;
     if (durationSeconds === "" || durationSeconds === null) durationSeconds = null;
@@ -89,19 +94,23 @@ async function editActivityEntry(db, uid, data = {}) {
     const metadata = objectValue(data.metadata, "metadata");
     if (metadata !== undefined) patch.metadata = { ...(current.metadata || {}), ...metadata };
     if (linkedEventRef) {
-      const linkedEndAt = asDate(data.linkedEndAt, "linkedEndAt");
-      if (linkedEndAt && startAt && linkedEndAt < startAt) fail("invalid-argument", "End time cannot be earlier than start time.");
       // Boundary sessions derive their finish from the linked departure event.
       // Do not turn the arrival record into a second reported interval.
       delete patch.endAt;
       delete patch.durationSeconds;
-      tx.update(linkedEventRef, {
-        occurredAt: linkedEndAt ? Timestamp.fromDate(linkedEndAt) : null,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedBy: uid,
-        updatedByUid: uid,
-        manualOverride: true
-      });
+      // linkedEndAt left out means the departure keeps its time; it can be moved but not cleared.
+      if (data.linkedEndAt !== undefined) {
+        const linkedEndAt = asDate(data.linkedEndAt, "linkedEndAt");
+        if (!linkedEndAt && linkedEvent.data().occurredAt) fail("invalid-argument", "A departure can't be left without a time. To remove it, delete it.");
+        if (linkedEndAt && startAt && linkedEndAt < startAt) fail("invalid-argument", "End time cannot be earlier than start time.");
+        tx.update(linkedEventRef, {
+          occurredAt: linkedEndAt ? Timestamp.fromDate(linkedEndAt) : null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedBy: uid,
+          updatedByUid: uid,
+          manualOverride: true
+        });
+      }
     }
     tx.update(eventRef, patch);
     return { id: eventId };

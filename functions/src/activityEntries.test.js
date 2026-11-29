@@ -240,3 +240,48 @@ test('adding by hand checks the owner, the kind and the times', async () => {
   await assert.rejects(() => createActivityEntry(db, 'owner-1', { ...good, endAt: null }, now), { code: 'invalid-argument' });
   assert.equal([...db.store.keys()].some((key) => key.includes('lifeEvents')), false);
 });
+
+// Sep to Nov 2026, three edits left events with occurredAt null and they vanished from the wheel and the totals.
+test('an edit that would leave a dated event without a time is refused', async () => {
+  const db = fakeDb(seedEvent());
+  const before = { ...db.store.get('lifeCalendars/cal-1/lifeEvents/event-1') };
+  await assert.rejects(
+    () => editActivityEntry(db, 'owner-1', { calendarId: 'cal-1', eventId: 'event-1', title: 'Renamed', occurredAt: null, startAt: null }),
+    { code: 'invalid-argument', message: /can't be left without a time/ }
+  );
+  assert.deepEqual(db.store.get('lifeCalendars/cal-1/lifeEvents/event-1'), before);
+  await editActivityEntry(db, 'owner-1', { calendarId: 'cal-1', eventId: 'event-1', title: 'Renamed', occurredAt: null, startAt: '2026-08-31T12:05:00Z' });
+  assert.equal(db.store.get('lifeCalendars/cal-1/lifeEvents/event-1').occurredAt.toDate().toISOString(), '2026-08-31T12:05:00.000Z');
+});
+
+test('a paired edit without linkedEndAt keeps the departure time, and null is refused', async () => {
+  const db = fakeDb(seedPair());
+  await editActivityEntry(db, 'owner-1', { calendarId: 'cal-1', eventId: 'event-1', linkedEventId: 'event-2', title: 'Home' });
+  const departure = db.store.get('lifeCalendars/cal-1/lifeEvents/event-2');
+  assert.equal(departure.occurredAt.toDate().toISOString(), '2026-08-31T20:00:00.000Z');
+  assert.equal(departure.manualOverride, undefined, 'an untouched departure is not marked edited');
+  await assert.rejects(
+    () => editActivityEntry(db, 'owner-1', { calendarId: 'cal-1', eventId: 'event-1', linkedEventId: 'event-2', linkedEndAt: null }),
+    { code: 'invalid-argument', message: /departure can't be left without a time/ }
+  );
+  assert.equal(db.store.get('lifeCalendars/cal-1/lifeEvents/event-2').occurredAt.toDate().toISOString(), '2026-08-31T20:00:00.000Z');
+});
+
+test('a stay linked to itself is edited as one event and keeps its times', async () => {
+  const seed = seedEvent();
+  seed['lifeCalendars/cal-1/lifeEvents/stay'] = {
+    id: 'stay', eventType: 'leave_location', title: 'Visit at Costco , Brampton',
+    occurredAt: admin.firestore.Timestamp.fromDate(new Date('2026-11-25T16:44:32Z')),
+    startAt: admin.firestore.Timestamp.fromDate(new Date('2026-11-25T15:53:25Z')),
+    endAt: admin.firestore.Timestamp.fromDate(new Date('2026-11-25T16:44:32Z')),
+    durationSeconds: 3067
+  };
+  const db = fakeDb(seed);
+  await editActivityEntry(db, 'owner-1', { calendarId: 'cal-1', eventId: 'stay', linkedEventId: 'stay', title: 'Visit at Costco, Brampton', durationSeconds: 3067 });
+  const stay = db.store.get('lifeCalendars/cal-1/lifeEvents/stay');
+  assert.equal(stay.title, 'Visit at Costco, Brampton');
+  assert.equal(stay.occurredAt.toDate().toISOString(), '2026-11-25T16:44:32.000Z');
+  assert.equal(stay.startAt.toDate().toISOString(), '2026-11-25T15:53:25.000Z');
+  assert.equal(stay.endAt.toDate().toISOString(), '2026-11-25T16:44:32.000Z');
+  assert.equal(stay.durationSeconds, 3067);
+});
