@@ -249,6 +249,15 @@ Streams one photo. Beyond the shared chain above it also requires that the media
 
 The browser cannot put a bearer token in an `<img src>`, so `loadAuthorizedActivityImage` fetches the image with the `Authorization` header, turns it into a `Blob` and shows it through an object URL (revoked when the component unmounts). Thumbnails load lazily as they scroll into view.
 
+## Backfilling from a location-history export
+
+`scripts/importLcExport.js` (`npm run import:lc-export -- --project <id> --file LC_export.csv [--apply]`) turns a location-history CSV export (one row per stay: UTC start and end, label, place, note) into one `place_stay` life event per row, with `startAt`, `endAt` and `sourceApp: lc-export`. A stay is a `reported` session, so it fills the wheel the way any timed event does.
+
+- **Slices:** the ~200 labels typed in the export are grouped by `scripts/lcExportMapping.mjs` into Home, Sleep, Work, Transportation, Gym/Fitness, Meals, Darts, Trailer, Vacation, Visit, Social, Family, Grocery shopping, Shopping, Fueling up, Car service, Appointment, Errand and Other. The group goes in `metadata.placeActivity`, which decides the slice for `place_stay` just as it does for a place visit, so the label stays the title ("Visiting Marwa") without its words deciding the category. Labels the table doesn't know are placed by keyword, else Other; a dry run lists them.
+- **Overlap:** by default only stays that end before the calendar's first other life event are imported, so tracked days are not doubled. `--before YYYY-MM-DD` or `--include-overlap` change that.
+- **Re-runs** are safe: the id comes from the stay's start, end and label, so a second run reports duplicates, and a stay deleted in the app stays deleted.
+- **Cost:** My totals loads every life event, so after a multi-year import opening it reads tens of thousands of documents.
+
 ## Known issues and limitations
 
 These were checked against the current code. None stops the app from working day to day.

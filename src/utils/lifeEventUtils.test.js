@@ -26,6 +26,7 @@ import {
   getIncompleteSessionMessage,
   getMeaningfulEventDetails,
   getPeriodBounds,
+  getCategoryDefinition,
   getTallyActivityLabel,
   groupMoments,
   groupPhotosByDate,
@@ -222,6 +223,13 @@ describe('activity analysis utilities', () => {
     // Arrivals stay Places moments; "Visit at Layal's house" is how the stay reads.
     expect(analysis.pointCategories.find((category) => category.label === 'Places')).toMatchObject({ count: 4 });
     expect(getTallyActivityLabel({ eventType: 'leave_location', metadata: { placeActivity: 'Home' } })).toBe('Home');
+  });
+
+  it('counts a timed place_stay as its place activity, whatever its title says', () => {
+    expect(getTallyActivityLabel({ eventType: 'place_stay', title: 'Pow pow Carlos Funeral', metadata: { placeActivity: 'Social' } })).toBe('Social');
+    expect(getTallyActivityLabel({ eventType: 'place_stay', title: 'Kingston home', metadata: { placeActivity: 'Home' } })).toBe('Home');
+    expect(getTallyActivityLabel({ eventType: 'place_stay', title: 'Sleep', metadata: { placeActivity: 'Sleep' } })).toBe('Sleep');
+    expect(getCategoryDefinition('Trailer')).toMatchObject({ color: '#2e9e8f', icon: '⛺' });
   });
 
   it("keeps a place visit without an activity as before: a name like \"Layal's house\" is never Home", () => {

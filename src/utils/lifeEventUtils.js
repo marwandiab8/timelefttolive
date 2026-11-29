@@ -41,7 +41,12 @@ const PLACE_ACTIVITY_DEFINITIONS = {
   'Eating out': { color: '#3cc7c7', icon: '🍴' },
   Appointment: { color: '#6c7ae0', icon: '✚' },
   Errand: { color: '#c9a227', icon: '✓' },
-  Worship: { color: '#9fb4c7', icon: '✦' }
+  Worship: { color: '#9fb4c7', icon: '✦' },
+  // Slices of the location-history import (scripts/lcExportMapping.mjs).
+  Trailer: { color: '#2e9e8f', icon: '⛺' },
+  Vacation: { color: '#ff9f1c', icon: '✈' },
+  Social: { color: '#ff6fa5', icon: '🎉' },
+  Family: { color: '#7bd389', icon: '👪' }
 };
 const PLACE_ACTIVITY_PALETTE = ['#ff8a5c', '#7bd389', '#ff6fa5', '#5ab0ff', '#c3a6ff', '#ffd166', '#06d6a0', '#ef476f'];
 const placeActivityLabels = new Set();
@@ -297,10 +302,14 @@ export function getActivityLabel(event) {
   return humanize(raw);
 }
 
+// The event types whose metadata.placeActivity names their slice: a place visit's boundaries, and
+// place_stay, a stay already timed by its source (the location-history import in
+// scripts/importLcExport.js sends one per stay, with startAt and endAt).
+const PLACE_ACTIVITY_EVENT_TYPES = new Set(['arrive_location', 'leave_location', 'place_stay']);
+
 // The activity a place visit carries, as its slice label; '' when the event isn't one.
 function placeActivityCategory(event) {
-  const eventType = cleanToken(event?.eventType);
-  if (eventType !== 'arrive_location' && eventType !== 'leave_location') return '';
+  if (!PLACE_ACTIVITY_EVENT_TYPES.has(cleanToken(event?.eventType))) return '';
   const raw = String(event?.metadata?.placeActivity || '').replace(/\s+/g, ' ').trim();
   if (!raw) return '';
   const token = cleanToken(raw);
