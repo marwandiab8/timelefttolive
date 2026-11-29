@@ -1,5 +1,12 @@
 # To finish later
 
+## Deployed (2026-11-29, late afternoon): edits keep their times (PR #25)
+
+`editActivityEntry` and hosting deployed from `main` at `0aeed14` through the deploy check. An edit can no longer leave a dated event, or a session's departure, without a time; the dialog reads Firestore Timestamps, sends only the times that changed, and points to Delete when a time is cleared. Why: three events had lost their `occurredAt` through the dialog and showed nowhere (details in PR #25 and `docs/activity-dashboard.md`, `editActivityEntry`).
+
+- Data, with the owner's go-ahead: the 2026-09-26 gym arrival restored to 17:27:58Z (GridlineAI `iosShortcutEvents/Z3xCBhRBwZsKQUJTDunc`), the 2026-11-25 Costco stay to 15:53:25Z to 16:44:32Z (its own end and duration), each with `metadata.timeRestored`; backup in `~/Documents/backups/edit-time-repair-2026-11-29.json`. The false 2026-11-02 10:43 "Left work" (the real one is 17:43) was deleted through `deleteActivityEntry`, so it is in Recently deleted with a tombstone. No life event is left without `occurredAt`.
+- `npm run test:functions` 150 pass, `npm run test:frontend` 527 pass.
+
 ## Deployed (2026-11-29, afternoon): the deploy check (PR #24)
 
 Hosting deployed from `main` at `14a623b` (PR #24 merged), the first deploy through `scripts/deploy-check.mjs`. `https://timelefttolive.web.app/build-info.json` now names the live commit, so from here on a production hosting deploy stops unless its commit contains it (checked: from `8bfb911`, which doesn't, it refused). Functions, rules and indexes are unchanged.
