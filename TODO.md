@@ -2,7 +2,7 @@
 
 ## Deployed (2026-11-29): Life Cycle history and kept yearly totals (PR #23)
 
-Everything on `claude/adoring-faraday-1dc5ln` is in production; merge PR #23 to bring `main` level with it (it contains `fix/kids-weeks-handover` and `docs/year-in-review-live`).
+**PR #23 merged on 2026-11-29; `main` is level with production.** Hosting, the Firestore rules and `markActivityTotalsChanged` were redeployed from `main` right after the merge. PR #23 also brought in `fix/kids-weeks-handover` and `docs/year-in-review-live` (PR #22).
 
 - **Rules and `markActivityTotalsChanged`** deployed at 17:12 UTC from `07eace6` (rules otherwise identical to the live ones, which matched `main`). The trigger marked 2026 a second after the next GridlineAI write.
 - **Hosting** deployed at about 17:50 UTC from `0f97466`, bundle `index-fkGR2tlP.js`. It waited for `fix/kids-weeks-handover`, which had been deployed from the Surface (`C:\Users\ashtr\Projects\timelefttolive`) on 2026-11-28 without being pushed; once pushed, a build of it here was byte-identical to the live `index-B2yOQTGd.js`, so nothing else was missing.
