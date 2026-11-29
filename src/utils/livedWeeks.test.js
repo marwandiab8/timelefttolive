@@ -52,16 +52,54 @@ describe('buildLivedWeekMarks', () => {
     expect(marks.size).toBe(3);
   });
 
-  it('colours weeks by the days with the kids, from the day the schedule began', () => {
+  it('colours squares with the kids for 4 or more days', () => {
+    // Your weeks run Sunday to Saturday from Nov 8 and Nov 22; the squares run Thursday to Wednesday.
     const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: custody });
     expect(marks.get('2026-11-19')).toEqual({ fill: kidsFill(4, 7), dot: false, label: '4 days with the boys' });
-    expect(marks.get('2026-11-26')).toEqual({ fill: kidsFill(3, 7), dot: false, label: '3 days with the boys' });
-    // Your weeks run Sunday to Saturday from Nov 8 and Nov 22; the squares run Thursday to Wednesday.
-    expect(marks.get('2026-11-12')).toEqual({ fill: kidsFill(3, 7), dot: false, label: '3 days with the boys' });
     expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(4, 7), dot: false, label: '4 days with the boys' });
-    // Oct 29 to 31 were your days, but before the schedule began on Nov 1.
-    expect(marks.has('2026-10-29')).toBe(false);
-    expect(marks.size).toBe(4);
+    // Nov 12 to 14, and Nov 26 to 28: 3 days, the rest of the square was with their other parent.
+    expect(marks.has('2026-11-12')).toBe(false);
+    expect(marks.has('2026-11-26')).toBe(false);
+    expect(marks.size).toBe(2);
+  });
+
+  it('alternates every year with a Monday handover, whatever weekday the squares start on', () => {
+    // Born on a Monday in 1975: the squares start on Monday in 2020 and 2025, Tuesday in 2026, Wednesday in 2021,
+    // Thursday in 2022, Friday in 2023 and Saturday in 2024.
+    const rows = getLifeYearsWeeks('1975-02-24', 90);
+    const mondays = { enabled: true, nextStartDate: '2026-06-01', cycleWeeks: 2, withParentWeeks: 1, since: '2020-10-20' };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks: rows.flatMap((row) => row.weeks), today: '2026-11-28', custodySchedule: mondays });
+    for (const age of [46, 47, 48, 49, 50]) {
+      const coloured = rows.find((row) => row.age === age).weeks.slice(0, 51).map((week) => marks.has(week.dateId));
+      coloured.slice(1).forEach((value, index) => expect(value, `age ${age}, square ${index + 1}`).toBe(!coloured[index]));
+    }
+    // You had them Mon Nov 16 to Sun Nov 22, back with you Mon Nov 30. The 2026 squares run Tuesday to Monday.
+    expect(marks.get('2026-11-17')?.label).toBe('6 days with the boys');
+    expect(marks.has('2026-11-24')).toBe(false); // only Mon Nov 30
+    expect(marks.has('2026-11-10')).toBe(false); // only Mon Nov 16
+  });
+
+  it('leaves a square uncoloured when its only day with the kids is the handover, or before the schedule began', () => {
+    // Your weeks run Wednesday to Tuesday from Nov 4 and Nov 18; the squares run Thursday to Wednesday.
+    const wednesdays = { ...custody, nextStartDate: '2026-11-18' };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: wednesdays });
+    expect(marks.get('2026-11-19')).toEqual({ fill: kidsFill(6, 7), dot: false, label: '6 days with the boys' });
+    expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(6, 7), dot: false, label: '6 days with the boys' });
+    expect(marks.has('2026-11-12')).toBe(false); // only Wed Nov 18, the handover
+    expect(marks.has('2026-10-29')).toBe(false); // only Wed Nov 4, the handover
+    // Oct 22 to 27 were your days, but before the schedule began on Nov 1.
+    expect(marks.has('2026-10-22')).toBe(false);
+  });
+
+  it('keeps the written-down dot on a square with too few days with the kids', () => {
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: custody, writtenDateIds: new Set(['2026-11-13']) });
+    expect(marks.get('2026-11-12')).toEqual({ fill: null, dot: true, label: '' });
+  });
+
+  it('counts every day when the kids are always with you', () => {
+    const always = { ...custody, withParentWeeks: 2 };
+    const marks = buildLivedWeekMarks({ mode: 'kids', weeks, today: '2026-11-26', custodySchedule: always });
+    expect(marks.get('2026-11-05')).toEqual({ fill: kidsFill(7, 7), dot: false, label: '7 days with the boys' });
   });
 
   it('colours nothing for the kids until the schedule has its start date', () => {

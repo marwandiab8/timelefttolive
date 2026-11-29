@@ -23,6 +23,12 @@ export const RATING_COLORS = Object.freeze({
 
 export const KIDS_COLOR = '#ef9a6b';
 
+// The fewest days with the kids for a square to be coloured as a week with them. The squares start on your birthday's
+// weekday, so most years they straddle a handover and hold part of two stretches. A square has 7 days, so with an
+// every-other-week schedule exactly one of two neighbouring squares reaches 4: they alternate in every year, whatever
+// weekday the squares start on, and a square holding only the handover day stays plain.
+export const KIDS_MIN_DAYS = 4;
+
 export const ratingLegend = () => RATINGS.map((rating) => ({ label: rating.label, color: RATING_COLORS[rating.value] }));
 
 export function normalizeLivedMode(value, { hasCustody = false } = {}) {
@@ -59,7 +65,9 @@ export function buildLivedWeekMarks({ mode, weeks, reviews = {}, custodySchedule
       if (fill || dot || label) marks.set(start, { fill, dot, label });
       continue;
     }
-    const withKids = custodyReady ? countDaysWithKids(custodySchedule, { start, end }) : 0;
+    const counted = custodyReady ? countDaysWithKids(custodySchedule, { start, end }) : 0;
+    // A square only counts as a week with them when they were with you for most of it.
+    const withKids = counted >= KIDS_MIN_DAYS ? counted : 0;
     if (!withKids && !dot) continue;
     marks.set(start, {
       fill: withKids ? kidsFill(withKids, days.length) : null,
