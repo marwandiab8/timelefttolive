@@ -22,6 +22,7 @@ const { editActivityEntry, deleteActivityEntry, restoreActivityEntry, createActi
 const { syncCalendarEventLifeEvents, carryOngoingCalendarEvents } = require("./src/calendarLifeEvents");
 const { defineSecret } = require("firebase-functions/params");
 const { runWeeklyDigests, handleDigestCall } = require("./src/weeklyDigest");
+const { markActivityTotalsChanged } = require("./src/activityTotalsChanges");
 
 admin.initializeApp();
 
@@ -153,6 +154,19 @@ exports.syncCalendarEventToLifeEvents = onDocumentWritten({
   const after = current.exists ? current.data() : null;
   const counts = await syncCalendarEventLifeEvents(db, { calendarId, eventId, event: after, ownerUid });
   logger.info("Calendar event synced to life events", { calendarId, eventId, deletedEvent: !after, ...counts });
+});
+
+// My totals keeps each closed year's tallies; this marks the years a life-event write can change so the app rebuilds
+// them (src/activityTotalsChanges.js). In us-central1 with the database, like the trigger above. Retried, because a
+// lost mark would leave a kept year out of date; marking twice is harmless.
+exports.markActivityTotalsChanged = onDocumentWritten({
+  document: "lifeCalendars/{calendarId}/lifeEvents/{eventId}",
+  region: "us-central1",
+  retry: true
+}, async (event) => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  await markActivityTotalsChanged(admin.firestore(), event.params.calendarId, before, after);
 });
 
 // Ongoing main-calendar events are carried every day until they're stopped: just after midnight, add the new day.

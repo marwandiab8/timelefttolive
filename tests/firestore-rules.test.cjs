@@ -155,6 +155,27 @@ test("ingestion dead letters are client-inaccessible", async () => {
   }));
 });
 
+test("owner keeps and reads My totals' yearly summaries; nobody else can", async () => {
+  const ownerDb = testEnv.authenticatedContext(ownerUid).firestore();
+  const otherDb = testEnv.authenticatedContext(otherUid).firestore();
+  const summary = { year: 2024, version: "v1", changeMark: null, tallies: [] };
+  await assertSucceeds(setDoc(doc(ownerDb, "lifeCalendars", calendarId, "activityTotals", "v1_2024"), summary));
+  await assertSucceeds(getDoc(doc(ownerDb, "lifeCalendars", calendarId, "activityTotals", "v1_2024")));
+  await assertFails(getDoc(doc(otherDb, "lifeCalendars", calendarId, "activityTotals", "v1_2024")));
+  await assertFails(setDoc(doc(otherDb, "lifeCalendars", calendarId, "activityTotals", "v1_2025"), summary));
+});
+
+test("owner reads My totals' change marks but only the server writes them", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "lifeCalendars", calendarId, "activityTotalsChanges", "2024"), { year: 2024, changedAtMs: 1 });
+  });
+  const ownerDb = testEnv.authenticatedContext(ownerUid).firestore();
+  const otherDb = testEnv.authenticatedContext(otherUid).firestore();
+  await assertSucceeds(getDoc(doc(ownerDb, "lifeCalendars", calendarId, "activityTotalsChanges", "2024")));
+  await assertFails(setDoc(doc(ownerDb, "lifeCalendars", calendarId, "activityTotalsChanges", "2024"), { year: 2024, changedAtMs: 2 }));
+  await assertFails(getDoc(doc(otherDb, "lifeCalendars", calendarId, "activityTotalsChanges", "2024")));
+});
+
 test("existing owner behavior still works outside new collections", async () => {
   const ownerDb = testEnv.authenticatedContext(ownerUid).firestore();
   const sourceConnectionRef = doc(ownerDb, "lifeCalendars", calendarId, "sourceConnections", connectionId);

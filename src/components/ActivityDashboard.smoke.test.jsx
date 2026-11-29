@@ -20,7 +20,7 @@ let lifeEvents = events;
 
 vi.mock('../hooks/useCalendar.js', () => ({
   useLifeEvents: () => ({ lifeEvents, loading: false, error: '' }),
-  useAllLifeEvents: () => ({ lifeEvents: [], loading: false, error: '' }),
+  useActivityTotals: () => ({ tallies: [], loading: false, error: '' }),
   useConnectedSources: () => ({ connections: [{ status: 'active' }], loading: false, error: '' }),
   useActivityJournalDetails: () => ({ details: {}, media: [], unavailable: false, partial: false, loading: false, error: '' }),
   saveActivityTargets: vi.fn()

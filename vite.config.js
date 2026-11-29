@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { activityTotalsVersion } from './scripts/activityTotalsVersion.mjs';
 
 // `npm run dev:emulators` (vite --mode emulators) points the app at the local Firebase emulators. These are the demo
 // project's placeholder settings, not secrets; they are set here rather than on the command line so the script works
@@ -18,6 +19,9 @@ export default defineConfig(({ mode }) => {
   if (mode === 'emulators') Object.assign(process.env, EMULATOR_ENV);
   return {
     plugins: [react()],
+    define: {
+      __ACTIVITY_TOTALS_VERSION__: JSON.stringify(activityTotalsVersion())
+    },
     server: {
       proxy: {
         '/api/activity': 'http://127.0.0.1:5098'

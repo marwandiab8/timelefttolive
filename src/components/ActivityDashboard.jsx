@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddActivityDialog, NeedsAttention } from './TrackingHealth.jsx';
 import BrandLogo from './BrandLogo.jsx';
-import { saveActivityTargets, useAllLifeEvents, useActivityJournalDetails, useConnectedSources, useLifeEvents } from '../hooks/useCalendar.js';
+import { saveActivityTargets, useActivityJournalDetails, useActivityTotals, useConnectedSources, useLifeEvents } from '../hooks/useCalendar.js';
 import { loadAuthorizedActivityImage } from '../services/activityJournal.js';
 import { deleteActivityEntry, editActivityEntry, restoreActivityEntry } from '../services/activityEntries.js';
 import { listRecentlyDeleted } from '../services/recycleBin.js';
@@ -13,7 +13,6 @@ import { TARGET_DEFINITIONS, describeTarget, evaluateTarget, normalizeActivityTa
 import { exportWheelImage } from '../utils/wheelImage.js';
 import {
   APP_TIMEZONE,
-  buildActivityTallies,
   buildCategoryAnalysis,
   buildCategoryInsight,
   buildChronologicalActivityTimeline,
@@ -149,7 +148,7 @@ export default function ActivityDashboard({ active = true, calendar, onBack }) {
   }, [bounds, dateId, period]);
   const currentState = useLifeEvents(calendar.id, currentQuery?.start, currentQuery?.end, active && mode === 'wheel' && Boolean(bounds));
   const historyState = useLifeEvents(calendar.id, historyQuery?.start, historyQuery?.end, active && mode === 'wheel' && Boolean(historyQuery));
-  const allLifeEventState = useAllLifeEvents(calendar.id, active && mode === 'totals');
+  const totalsState = useActivityTotals(calendar, tallyRangeId, now, active && mode === 'totals');
   const sourceState = useConnectedSources(calendar.id, active);
   const journalState = useActivityJournalDetails(
     calendar.id,
@@ -254,15 +253,9 @@ export default function ActivityDashboard({ active = true, calendar, onBack }) {
   }, [bounds, enrichedLifeEvents, now, period]);
 
   const tallyRange = useMemo(() => getActivityTallyRange(tallyRangeId, now), [now, tallyRangeId]);
-  const tallies = useMemo(() => buildActivityTallies(allLifeEventState.lifeEvents, {
-    calendarId: calendar.id,
-    includeActive: true,
-    now,
-    ownerUid: calendar.ownerUid,
-    range: tallyRange
-  }), [allLifeEventState.lifeEvents, calendar.id, calendar.ownerUid, now, tallyRange]);
+  const tallies = totalsState.tallies;
 
-  const error = currentState.error || historyState.error || allLifeEventState.error || sourceState.error;
+  const error = currentState.error || historyState.error || totalsState.error || sourceState.error;
   const title = titleForPeriod(period, dateId, bounds, now);
   const accent = selectedCategory?.color || selectedPointCategory?.color || '#65d6ad';
 
@@ -463,7 +456,7 @@ export default function ActivityDashboard({ active = true, calendar, onBack }) {
         />
       ) : (
         <TotalsView
-          loading={allLifeEventState.loading}
+          loading={totalsState.loading}
           onInspect={inspectTally}
           onRangeChange={setTallyRangeId}
           range={tallyRange}
