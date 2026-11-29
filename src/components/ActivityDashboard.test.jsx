@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { getCategoryDefinition } from '../utils/lifeEventUtils.js';
-import { ActivityEntryDialog, LifeWheel, TimelineEntryList, TotalsView, buildDeleteRequest, buildLocationPatch, describeRecycledItem, RecentlyDeleted, isBoundaryEvent } from './ActivityDashboard.jsx';
+import { Timestamp } from 'firebase/firestore';
+import { ActivityEntryDialog, LifeWheel, TimelineEntryList, TotalsView, buildDeleteRequest, buildLocationPatch, buildTimePatch, clearedTimeError, describeRecycledItem, inputDateTime, RecentlyDeleted, isBoundaryEvent } from './ActivityDashboard.jsx';
 
 const allTimeRange = {
   id: 'all',
@@ -268,5 +269,52 @@ describe('recently deleted', () => {
     expect(markup).toContain('cycle-recycle-bin');
     expect(isBoundaryEvent({ eventType: 'arrive_home' })).toBe(true);
     expect(isBoundaryEvent({ eventType: 'sleep_session' })).toBe(false);
+  });
+});
+
+// Firestore hands the dialog Timestamps, not Dates. new Date(timestamp) is Invalid Date, so a stay opened with its
+// Start empty and saving wiped its time (the Costco visit, 2026-11-25). Local times so the field values are fixed.
+describe('the edit dialog keeps the times it was opened with', () => {
+  const arrived = new Date(2026, 10, 25, 10, 53, 25);
+  const left = new Date(2026, 10, 25, 11, 44, 32);
+  const stay = {
+    eventId: 'stay',
+    label: 'Visit at Costco , Brampton',
+    event: {
+      id: 'stay', eventType: 'leave_location', title: 'Visit at Costco , Brampton',
+      occurredAt: Timestamp.fromDate(left), startAt: Timestamp.fromDate(arrived), endAt: Timestamp.fromDate(left), durationSeconds: 3067
+    }
+  };
+
+  it('reads Firestore Timestamps, Dates and ISO strings into the time fields', () => {
+    expect(inputDateTime(Timestamp.fromDate(arrived))).toBe('2026-11-25T10:53');
+    expect(inputDateTime(arrived)).toBe('2026-11-25T10:53');
+    expect(inputDateTime(arrived.toISOString())).toBe('2026-11-25T10:53');
+    expect(inputDateTime(null)).toBe('');
+  });
+
+  it('opens a stay stored with Timestamps with its start and end filled in', () => {
+    const markup = renderToStaticMarkup(<ActivityEntryDialog entry={stay} onCancel={vi.fn()} onDelete={vi.fn()} onSave={vi.fn()} />);
+    expect(markup).toContain('value="2026-11-25T10:53"');
+    expect(markup).toContain('value="2026-11-25T11:44"');
+  });
+
+  it('sends only the times that changed, the end of a pair as linkedEndAt', () => {
+    const initial = { startAt: '2026-11-25T10:53', endAt: '2026-11-25T11:44' };
+    expect(buildTimePatch(initial, { ...initial }, false)).toEqual({});
+    expect(buildTimePatch(initial, { ...initial, startAt: '2026-11-25T10:50' }, false)).toEqual({
+      occurredAt: new Date('2026-11-25T10:50').toISOString(),
+      startAt: new Date('2026-11-25T10:50').toISOString()
+    });
+    expect(buildTimePatch(initial, { ...initial, endAt: '2026-11-25T12:00' }, true)).toEqual({ linkedEndAt: new Date('2026-11-25T12:00').toISOString() });
+    expect(buildTimePatch(initial, { ...initial, endAt: '' }, false)).toEqual({ endAt: null });
+  });
+
+  it('refuses a cleared start, or a cleared end of a pair, and points to Delete', () => {
+    const initial = { startAt: '2026-11-25T10:53', endAt: '2026-11-25T11:44' };
+    expect(clearedTimeError(initial, { ...initial, startAt: '' }, false)).toMatch(/needs its start time. To remove it, use Delete/);
+    expect(clearedTimeError(initial, { ...initial, endAt: '' }, true)).toMatch(/needs its end time/);
+    expect(clearedTimeError(initial, { ...initial, endAt: '' }, false)).toBe('');
+    expect(clearedTimeError({ startAt: '', endAt: '' }, { startAt: '', endAt: '' }, false)).toBe('');
   });
 });

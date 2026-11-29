@@ -1005,7 +1005,8 @@ function TimelineEntry({ entry, onSelect, onEdit, onDelete }) {
   const selection = entry.pointCategory || entry.category;
   const title = details.track || entry.title;
   const canonicalEvent = entry.type === 'session' ? (entry.startEvent || entry.session?.event) : entry.event;
-  const linkedEvent = entry.type === 'session' ? entry.endEvent : null;
+  // A stay with its own start and end is one record that is both the session's start and end event: not a pair.
+  const linkedEvent = entry.type === 'session' && entry.endEvent?.id !== canonicalEvent?.id ? entry.endEvent : null;
   // A main-calendar day is changed in the main calendar, so it has no Edit or Delete here.
   const managed = canonicalEvent?.id && !entry.allDay ? {
     eventId: canonicalEvent.id,
@@ -1371,9 +1372,11 @@ function PhotoLightbox({ calendarId, index, media, onClose, onMove, total }) {
   );
 }
 
-function inputDateTime(value) {
-  const date = value instanceof Date ? value : (value ? new Date(value) : null);
-  if (!date || Number.isNaN(date.getTime())) return '';
+// A Firestore Timestamp is not a Date: new Date(timestamp) is Invalid Date (its valueOf() is a padded string), which
+// left a stay's Start field empty and its time wiped on save. toJsDate reads Timestamps, Dates and ISO strings.
+export function inputDateTime(value) {
+  const date = toJsDate(value);
+  if (!date) return '';
   const pad = (part) => String(part).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -1389,6 +1392,28 @@ export function buildLocationPatch(location, label) {
   if (next) return { ...(location || {}), label: next };
   const { label: removedLabel, ...rest } = location || {};
   return Object.keys(rest).length ? rest : null;
+}
+
+// The time fields to send: only those the owner changed, so an untouched time keeps its seconds and is never
+// replaced by the form's minute-rounded copy. Left out (not undefined, see above) means unchanged. In a paired
+// session the end belongs to the departure, sent as linkedEndAt.
+export function buildTimePatch(initial, form, paired) {
+  const iso = (value) => (value ? new Date(value).toISOString() : null);
+  const patch = {};
+  if (form.startAt !== initial.startAt) {
+    patch.occurredAt = iso(form.startAt);
+    patch.startAt = iso(form.startAt);
+  }
+  if (form.endAt !== initial.endAt) patch[paired ? 'linkedEndAt' : 'endAt'] = iso(form.endAt);
+  return patch;
+}
+
+// An activity that had a start, or a session that had an end, can't be saved without it: the event would drop off
+// the wheel and the totals with no trace. Delete is the way to remove one.
+export function clearedTimeError(initial, form, paired) {
+  if (initial.startAt && !form.startAt) return 'An activity needs its start time. To remove it, use Delete.';
+  if (paired && initial.endAt && !form.endAt) return 'This session needs its end time. To remove the departure, delete it instead.';
+  return '';
 }
 
 // A paired session is an arrival and a departure event; both must be deleted
@@ -1412,6 +1437,7 @@ export function ActivityEntryDialog({ entry, onCancel, onDelete, onSave }) {
   const event = entry.event || {};
   const start = getEventTime(event);
   const end = getEventEndTime(event);
+  const [initial] = useState(() => ({ startAt: inputDateTime(event.startAt || start), endAt: inputDateTime(event.endAt || end) }));
   const [form, setForm] = useState(() => ({
     activityFamily: event.activityFamily || getActivityLabel(event) || 'Other',
     categoryId: event.categoryId || '',
@@ -1437,6 +1463,11 @@ export function ActivityEntryDialog({ entry, onCancel, onDelete, onSave }) {
       setError('End time cannot be earlier than start time.');
       return;
     }
+    const timeError = clearedTimeError(initial, form, Boolean(entry.linkedEventId));
+    if (timeError) {
+      setError(timeError);
+      return;
+    }
     let workoutDetails;
     if (form.workoutDetails.trim()) {
       try { workoutDetails = JSON.parse(form.workoutDetails); } catch { setError('Workout details must be valid JSON.'); return; }
@@ -1446,15 +1477,12 @@ export function ActivityEntryDialog({ entry, onCancel, onDelete, onSave }) {
       const locationPatch = buildLocationPatch(event.location, form.location);
       await onSave({
         eventId: entry.eventId,
-        linkedEventId: entry.linkedEventId,
-        linkedEndAt: entry.linkedEventId ? (endDate?.toISOString() || null) : undefined,
+        ...(entry.linkedEventId ? { linkedEventId: entry.linkedEventId } : {}),
         activityFamily: form.activityFamily,
         categoryId: form.categoryId,
         eventType: form.eventType,
         title: form.title,
-        occurredAt: startDate?.toISOString() || null,
-        startAt: startDate?.toISOString() || null,
-        endAt: endDate?.toISOString() || null,
+        ...buildTimePatch(initial, form, Boolean(entry.linkedEventId)),
         durationSeconds: form.durationSeconds,
         ...(locationPatch === undefined ? {} : { location: locationPatch }),
         description: form.description,

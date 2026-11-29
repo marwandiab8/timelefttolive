@@ -187,7 +187,7 @@ Request (all fields other than `calendarId` and `eventId` are optional; omitted 
 | `title` | string | At most 500 characters. |
 | `activityFamily`, `categoryId`, `eventType`, `timezone` | string | At most 120 (`timezone` 100) characters. |
 | `description` | string | At most 4000 characters. |
-| `startAt`, `endAt`, `occurredAt` | ISO date string, or `null`/empty to clear | Must parse as dates. `endAt` must not be before `startAt`. `occurredAt` defaults to `startAt`. |
+| `startAt`, `endAt`, `occurredAt` | ISO date string, or `null`/empty to clear | Must parse as dates. `endAt` must not be before `startAt`. `occurredAt` defaults to `startAt`. An event that has an `occurredAt` can't be left without one (`invalid-argument`, "To remove it, delete it"). |
 | `durationSeconds` | number, or `null`/empty | Non-negative, rounded to whole seconds. When both `startAt` and `endAt` exist it is computed from them, and an explicitly supplied value that disagrees is rejected. |
 | `location` | object, or `null` | An object replaces the stored `location`; `null` clears it; omitting the field leaves it unchanged. Anything else is rejected. |
 | `metadata` | object | Shallow-merged into the existing `metadata`; existing keys not mentioned are kept. |
@@ -195,7 +195,9 @@ Request (all fields other than `calendarId` and `eventId` are optional; omitted 
 
 What it writes: the patch above plus `updatedAt`, `updatedBy`, `updatedByUid` and **`manualOverride: true`**. Returns `{ id: eventId }`. Errors `not-found` if the event or the linked event does not exist or has a `deletedAt`.
 
-**Paired sessions.** A paired session is two events (arrival and departure). The dashboard edits the arrival event and passes the departure event's id as `linkedEventId` with the new end time as `linkedEndAt`. The function then updates the departure's `occurredAt` and drops `endAt`/`durationSeconds` from the arrival's patch, so the pair keeps deriving its finish from the departure event instead of becoming two overlapping intervals.
+**Paired sessions.** A paired session is two events (arrival and departure). The dashboard edits the arrival event and passes the departure event's id as `linkedEventId` with the new end time as `linkedEndAt`. The function then updates the departure's `occurredAt` and drops `endAt`/`durationSeconds` from the arrival's patch, so the pair keeps deriving its finish from the departure event instead of becoming two overlapping intervals. Without `linkedEndAt` the departure is left as it is; `null` is refused when it has a time. A `linkedEventId` equal to `eventId` (a stay whose own start and end make the session) is ignored, and the edit is a single-event one.
+
+**The dialog sends only the times that changed** (`buildTimePatch`), reads Firestore Timestamps into its fields (`inputDateTime`), and won't save a start, or a pair's end, that was cleared (`clearedTimeError`). Until 2026-11-29 it sent every time on each save, opened a stay stored with Timestamps with its Start empty (`new Date(timestamp)` is Invalid Date), and linked such a stay to itself; three events lost their `occurredAt` that way between September and November 2026 and dropped off the wheel and the totals.
 
 **Why `manualOverride` matters.** When a source app later re-sends the same event (same idempotency key), ingestion sees `manualOverride` and returns status `manual_override` without touching the document. The correction is therefore permanent and is not overwritten, and does not produce an `idempotency_conflict` error for the source.
 
