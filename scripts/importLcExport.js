@@ -8,9 +8,10 @@
 //
 // Without --apply nothing is written: it prints the slices, hours and the cutoff it would use.
 //
-// Overlap: stays that end after the first life event already in the calendar (from GridlineAI or any
-// other source) are skipped, so the import never doubles up on tracked days. Pass --before YYYY-MM-DD
-// to pick the cutoff yourself, or --include-overlap to import every row.
+// Overlap: stays that end after the calendar's first place arrival or departure from another source
+// (GridlineAI's arrive_home, leave_work, arrive_location...) are skipped, so the import never doubles up
+// on tracked days. Pass --before YYYY-MM-DD to pick the cutoff yourself, or --include-overlap to import
+// every row.
 //
 // Re-running is safe: each stay's id comes from its start, end and label, so a second run finds the
 // events it wrote (status "duplicate"), and a stay you deleted in the app stays deleted (tombstone).
@@ -18,7 +19,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { EARLIEST_OCCURRED_AT_MS } from '../src/utils/activityTotals.js';
 import { parseArgs, resolveCalendar } from './backfillCanonicalLifeEvents.js';
 import {
   INTEGRATION_ID,
@@ -44,11 +46,30 @@ function toDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** When the calendar's own tracking starts: the earliest life event this import did not write. */
-async function findExistingTrackingStart(calendarRef) {
-  const snapshot = await calendarRef.collection('lifeEvents').orderBy('occurredAt').limit(200).get();
-  const first = snapshot.docs.find((doc) => doc.get('integrationId') !== INTEGRATION_ID);
-  return first ? toDate(first.get('occurredAt')) : null;
+const PLACE_BOUNDARY = /^(arrive|leave)_/;
+const SCAN_PAGE = 500;
+
+/**
+ * When the calendar's own place tracking starts: its first arrival or departure (home, work, gym or a place) from
+ * another source. The export is place stays, so that is where it hands over. Other life events say nothing about it:
+ * calendar entries go back decades, and darts and reports aren't places. Events with no date sort before every date,
+ * so the scan starts at the earliest date instead.
+ */
+async function findPlaceTrackingStart(calendarRef) {
+  let page = calendarRef.collection('lifeEvents')
+    .where('occurredAt', '>=', Timestamp.fromMillis(EARLIEST_OCCURRED_AT_MS))
+    .orderBy('occurredAt')
+    .select('occurredAt', 'eventType', 'integrationId')
+    .limit(SCAN_PAGE);
+  for (;;) {
+    const snapshot = await page.get();
+    const first = snapshot.docs.find((doc) => (
+      doc.get('integrationId') !== INTEGRATION_ID && PLACE_BOUNDARY.test(String(doc.get('eventType') || ''))
+    ));
+    if (first) return toDate(first.get('occurredAt'));
+    if (snapshot.size < SCAN_PAGE) return null;
+    page = page.startAfter(snapshot.docs.at(-1));
+  }
 }
 
 async function runPool(items, concurrency, worker) {
@@ -90,8 +111,8 @@ async function main() {
     cutoff = dateIdToZonedDate(before, 'America/Toronto');
     cutoffReason = `--before ${before}`;
   } else if (!includeOverlap) {
-    cutoff = await findExistingTrackingStart(calendarSnapshot.ref);
-    cutoffReason = cutoff ? 'first life event already in the calendar' : 'none (calendar has no other life events)';
+    cutoff = await findPlaceTrackingStart(calendarSnapshot.ref);
+    cutoffReason = cutoff ? 'first place arrival or departure already in the calendar' : 'none (the calendar has no place tracking yet)';
   }
 
   const valid = rows.filter((row) => !row.error);

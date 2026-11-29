@@ -43,7 +43,7 @@ The dashboard has no data of its own. Every number on screen is derived in the b
 | --- | --- | --- |
 | `useLifeEvents(calendarId, start, end)` | `lifeEvents` where `occurredAt >= start` and `< end`, ordered by `occurredAt` | The selected period. The window is padded by 36 hours on each side so a session that starts before, or ends after, the period can still pair its boundary events. |
 | `useLifeEvents` (second instance) | Same, over the previous 14 days / 8 weeks / 6 months / 3 years | Trend and history charts. |
-| `useAllLifeEvents(calendarId)` | Every `lifeEvents` document, ordered by `occurredAt` | **My totals** only. It is subscribed only while that tab is open. |
+| `useActivityTotals(calendar, rangeId, now)` | `lifeEvents` from 8 days before the range (All time: before the first year that isn't closed) to 8 days after today; for All time also `activityTotals` and `activityTotalsChanges` | **My totals** only, while that tab is open. See "Kept yearly totals" below. |
 | `useConnectedSources(calendarId)` | `sourceConnections` | The "Tracking status" count of active sources. |
 | `useActivityJournalDetails(calendarId, lifeEvents)` | Not a Firestore query; calls `getActivityJournalDetails` | Journal text and photo metadata for the events in view. |
 
@@ -151,6 +151,17 @@ The wheel, "tracked time" and totals use allocated seconds. The timeline and mom
 - **Boundaries before the range** still pair with departures inside it and are clipped to the range boundary.
 - **Gym/Fitness** counts gym visits, not the workouts nested within them, unless there are no visits.
 
+#### Kept yearly totals (All time)
+
+All time doesn't read every life event (since 2026-11-29; before, it did, about 11,000 documents each time and some 50,000 after the location-history import). `src/utils/activityTotals.js` splits it into Toronto years:
+
+- **Closed years** are the first event's year up to the last year whose end is more than 8 days ago. Each one's tallies are built from its events plus 8 days either side (so a Home stretch across New Year pairs as usual) and kept in `lifeCalendars/{id}/activityTotals/{version}_{year}`, with the ids of the sessions cut by the year's edges.
+- **The open part** (the rest, to the end of today) is read live, the same way the shorter ranges are.
+- **Merging** adds the years up and counts a session cut by New Year once, by its id. Checked on the real calendar on 2026-11-29: the 15 tallies were identical to reading everything, except that All time now ends today like the other ranges, so 5 future-dated entries (4 calendar events, 1 report) no longer count. One difference is by design: a night's sleep belongs to the year it wakes in, as on the year view, so the minutes before midnight on Dec 31 go to whatever else was happening then.
+- **Staying current:** the `markActivityTotalsChanged` function (`functions/src/activityTotalsChanges.js`) runs on every `lifeEvents` write (ingestion, edits, deletes, restores and scripts) and stamps `activityTotalsChanges/{year}` for each year within 9 days of the event, at most once a minute per year. A kept year whose stamp has moved is rebuilt the next time My totals opens. A rebuilt year is only kept once its stamp is 30 minutes old, so a change inside that minute can't be missed.
+- **Code changes:** `version` is a hash of `lifeEventUtils.js` and `activityTotals.js` (`scripts/activityTotalsVersion.mjs`, set at build time in `vite.config.js`), so a deploy that changes how tallies count rebuilds every year once instead of showing old numbers. `npm run rebuild:activity-totals -- --project <id> --apply`, run from the deployed commit, does that rebuild on the server so the first open stays fast.
+- **Rules:** the owner reads and writes `activityTotals` (derived data: a bad one only misstates the owner's own totals); `activityTotalsChanges` is read-only to the owner and written only by the function.
+
 ## Callable functions: add, edit and delete
 
 Both are Firebase callable functions (v2) in region `northamerica-northeast1`, exported from `functions/index.js`, implemented in `functions/src/activityEntries.js` and wrapped for the browser in `src/services/activityEntries.js`. They run in Firestore transactions using the Admin SDK, which is the only way `lifeEvents` can be changed, since the rules deny all client writes.
@@ -254,9 +265,9 @@ The browser cannot put a bearer token in an `<img src>`, so `loadAuthorizedActiv
 `scripts/importLcExport.js` (`npm run import:lc-export -- --project <id> --file LC_export.csv [--apply]`) turns a location-history CSV export (one row per stay: UTC start and end, label, place, note) into one `place_stay` life event per row, with `startAt`, `endAt` and `sourceApp: lc-export`. A stay is a `reported` session, so it fills the wheel the way any timed event does.
 
 - **Slices:** the ~200 labels typed in the export are grouped by `scripts/lcExportMapping.mjs` into Home, Sleep, Work, Transportation, Gym/Fitness, Meals, Darts, Trailer, Vacation, Visit, Social, Family, Grocery shopping, Shopping, Fueling up, Car service, Appointment, Errand and Other. The group goes in `metadata.placeActivity`, which decides the slice for `place_stay` just as it does for a place visit, so the label stays the title ("Visiting Marwa") without its words deciding the category. Labels the table doesn't know are placed by keyword, else Other; a dry run lists them.
-- **Overlap:** by default only stays that end before the calendar's first other life event are imported, so tracked days are not doubled. `--before YYYY-MM-DD` or `--include-overlap` change that.
+- **Overlap:** by default only stays that end before the calendar's first place arrival or departure from another source (`arrive_*` / `leave_*`) are imported, so tracked days are not doubled. On the real calendar that is GridlineAI's first one, 2026-08-05 at 4:55 PM. Other life events don't count: calendar entries go back to 1975, and darts and reports aren't places. Events with no `occurredAt` (three GridlineAI ones in November 2026) are skipped, since they sort before every date. `--before YYYY-MM-DD` or `--include-overlap` change that.
 - **Re-runs** are safe: the id comes from the stay's start, end and label, so a second run reports duplicates, and a stay deleted in the app stays deleted.
-- **Cost:** My totals loads every life event, so after a multi-year import opening it reads tens of thousands of documents.
+- **Afterwards:** run `npm run rebuild:activity-totals -- --project <id> --apply` so My totals has the imported years kept (see "Kept yearly totals").
 
 ## Known issues and limitations
 
@@ -265,7 +276,7 @@ These were checked against the current code. None stops the app from working day
 1. **Deletion cannot be undone from the app.** See the tombstone description above.
 2. **The timezone is fixed.** `America/Toronto` is hardcoded in the frontend utilities; it is not read from the calendar or the browser.
 3. **`gridlineai` is hardcoded** as the only journal and photo source, in both `functions/index.js` and the authorization code.
-4. **My totals downloads every life event** for the calendar and computes in the browser. That is fine at current volumes but grows with history.
+4. **My totals rebuilds a whole year in the browser** when it is missing, changed or built by other tally code, which after a deploy that changes `lifeEventUtils.js` means every closed year once unless `npm run rebuild:activity-totals` is run.
 5. **Journal details are capped** at 500 events per view, and photos larger than 20 MB are not previewed.
 6. **Classification is pattern based.** Category assignment depends on words appearing in event types, titles and locations. A source that names things differently will land in Moments or Places until the rules in `getTallyActivityLabel` are extended.
 
@@ -275,15 +286,16 @@ These were checked against the current code. None stops the app from working day
 | --- | --- |
 | Shell and routing | `src/pages/Dashboard.jsx`, `src/components/PrimaryViewSwitcher.jsx` |
 | UI | `src/components/ActivityDashboard.jsx`, `src/components/LifeWheel.jsx`, `src/components/activityIcons.jsx`, `src/styles/activity-cycle.css` |
-| Derivation logic | `src/utils/lifeEventUtils.js` |
+| Derivation logic | `src/utils/lifeEventUtils.js`, `src/utils/activityTotals.js` (kept yearly totals) |
 | Wheel geometry and material | `src/utils/wheelGeometry.js`, `src/utils/wheelMaterial.js`, `src/utils/wheelImage.js` |
 | Targets and notable facts | `src/utils/activityTargets.js`, `src/utils/activityNotables.js` |
 | Firestore hooks | `src/hooks/useCalendar.js` |
 | Browser clients for the functions | `src/services/activityEntries.js`, `src/services/activityJournal.js` |
 | Callables | `functions/src/activityEntries.js` |
 | HTTP endpoints | `functions/src/activityJournal.js` |
+| My totals change marks | `functions/src/activityTotalsChanges.js` |
 | Exports and second Admin app | `functions/index.js` |
 | Hosting routes | `firebase.json` |
 | Ingestion side of edits and deletes | `manualOverride` and tombstone checks in `functions/src/ingestion/lifeEventFoundation.js` |
 
-Tests: `src/utils/lifeEventUtils.test.js` (derivation, about 76 tests), `src/utils/wheelGeometry.test.js` and `wheelGeometry.extra.test.js` (slice angles, minimum size, paths, label fit, untracked segment, clock layout, comparison arcs, beads, target marks), `src/utils/wheelMaterial.test.js`, `src/utils/activityTargets.test.js`, `src/utils/activityNotables.test.js`, `src/components/LifeWheel.test.jsx` (material, labels, instruments), `src/components/activityIcons.test.jsx`, `src/components/ActivityDashboard.test.jsx`, `src/components/ActivityDashboard.smoke.test.jsx` (the whole view with the Firestore hooks replaced), `src/services/activityJournal.test.js`, `functions/src/activityEntries.test.js` (edit, ownership and time validation, clearing and omitting location, delete with tombstone, paired edit and paired delete) and `functions/src/activityJournal.test.js` (authorization, sanitized details, fail-closed media). Run them with `npm run test:frontend` and `npm run test:functions`.
+Tests: `src/utils/lifeEventUtils.test.js` (derivation, about 76 tests), `src/utils/wheelGeometry.test.js` and `wheelGeometry.extra.test.js` (slice angles, minimum size, paths, label fit, untracked segment, clock layout, comparison arcs, beads, target marks), `src/utils/wheelMaterial.test.js`, `src/utils/activityTargets.test.js`, `src/utils/activityNotables.test.js`, `src/components/LifeWheel.test.jsx` (material, labels, instruments), `src/components/activityIcons.test.jsx`, `src/components/ActivityDashboard.test.jsx`, `src/components/ActivityDashboard.smoke.test.jsx` (the whole view with the Firestore hooks replaced), `src/utils/activityTotals.test.js` (kept years merge to the same totals, rebuilt when marked or settled), `src/services/activityJournal.test.js`, `functions/src/activityTotalsChanges.test.js` (years marked, once a minute), `functions/src/activityEntries.test.js` (edit, ownership and time validation, clearing and omitting location, delete with tombstone, paired edit and paired delete) and `functions/src/activityJournal.test.js` (authorization, sanitized details, fail-closed media). Run them with `npm run test:frontend` and `npm run test:functions`.
