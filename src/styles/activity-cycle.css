@@ -339,7 +339,13 @@
   opacity: 0.3;
 }
 
+/* The hub's words sit on the grey lens over the etched K2 logo, so they get their own ink: the
+   page's muted grey is too close to the lens to read. A soft halo in the lens colour keeps the
+   etched lines from cutting through the letters. */
 .life-wheel-center {
+  --hub-ink: var(--cycle-text);
+  --hub-ink-soft: #d3dce1;
+  --hub-halo: 0 0 4px #121a21, 0 0 10px rgba(18, 26, 33, 0.85);
   position: absolute;
   inset: 29.5%;
   display: flex;
@@ -347,14 +353,21 @@
   align-items: center;
   justify-content: center;
   padding: 4px;
+  color: var(--hub-ink);
   text-align: center;
+  text-shadow: var(--hub-halo);
+}
+
+.activity-cycle[data-theme="light"] .life-wheel-center {
+  --hub-ink-soft: #2e3f47;
+  --hub-halo: 0 0 4px #f4f7f8, 0 0 10px rgba(244, 247, 248, 0.9);
 }
 
 .life-wheel-center p,
 .life-wheel-center time,
 .life-wheel-center span,
 .life-wheel-center small {
-  color: var(--cycle-muted);
+  color: var(--hub-ink-soft);
 }
 
 .life-wheel-center p,
@@ -370,7 +383,7 @@
 
 .life-wheel-center > strong {
   margin: 5px 0 3px;
-  color: var(--cycle-text);
+  color: var(--hub-ink);
   font-size: clamp(1.6rem, 2.7vw, 2.6rem);
   line-height: 0.95;
   letter-spacing: -0.055em;
@@ -405,7 +418,7 @@
 
 .life-wheel-center .life-wheel-target {
   margin-top: 6px;
-  color: var(--cycle-muted);
+  color: var(--hub-ink-soft);
   font-size: 0.72rem;
 }
 
@@ -434,7 +447,7 @@
   max-width: 100%;
   margin-top: 3px;
   overflow: hidden;
-  color: var(--cycle-muted);
+  color: var(--hub-ink-soft);
   font-size: clamp(0.6rem, 0.78vw, 0.74rem);
   line-height: 1.3;
   text-overflow: ellipsis;

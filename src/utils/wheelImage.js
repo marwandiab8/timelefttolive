@@ -5,7 +5,12 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const PAD = 8;
 const CAPTION_ROOM = 14;
 const FONT = 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-const PAGE = { dark: { page: '#090d11', text: '#f4f7f8', muted: '#91a0aa' }, light: { page: '#f2f5f5', text: '#17252d', muted: '#65757d' } };
+// The hub's own inks match the on-screen hub (activity-cycle.css): stronger than the page's muted
+// grey, with a halo in the lens colour so the etched logo does not cut through the letters.
+const PAGE = {
+  dark: { page: '#090d11', text: '#f4f7f8', muted: '#91a0aa', hubSoft: '#d3dce1', halo: '#121a21' },
+  light: { page: '#f2f5f5', text: '#17252d', muted: '#65757d', hubSoft: '#2e3f47', halo: '#f4f7f8' }
+};
 
 async function toDataUrl(href) {
   const response = await fetch(href);
@@ -28,7 +33,7 @@ function loadImage(url) {
   });
 }
 
-function addText(parent, x, y, text, { size, weight = 500, fill }) {
+function addText(parent, x, y, text, { size, weight = 500, fill, halo = null }) {
   if (!text) return;
   const node = document.createElementNS(SVG_NS, 'text');
   node.setAttribute('x', x);
@@ -38,6 +43,12 @@ function addText(parent, x, y, text, { size, weight = 500, fill }) {
   node.setAttribute('font-size', size);
   node.setAttribute('font-weight', weight);
   node.setAttribute('fill', fill);
+  if (halo) {
+    node.setAttribute('stroke', halo);
+    node.setAttribute('stroke-width', size * 0.22);
+    node.setAttribute('stroke-linejoin', 'round');
+    node.setAttribute('paint-order', 'stroke');
+  }
   node.textContent = text;
   parent.appendChild(node);
 }
@@ -74,9 +85,9 @@ export async function buildWheelExportSvg(svg, { title, total, subtitle = 'track
   clone.querySelectorAll('.life-wheel-live').forEach((node) => node.remove());
 
   const hub = document.createElementNS(SVG_NS, 'g');
-  addText(hub, 50, 45.2, title, { size: 3, fill: colors.muted });
-  addText(hub, 50, 51.2, total, { size: 6.4, weight: 800, fill: colors.text });
-  addText(hub, 50, 56.4, subtitle, { size: 2.7, fill: colors.muted });
+  addText(hub, 50, 45.2, title, { size: 3, fill: colors.hubSoft, halo: colors.halo });
+  addText(hub, 50, 51.2, total, { size: 6.4, weight: 800, fill: colors.text, halo: colors.halo });
+  addText(hub, 50, 56.4, subtitle, { size: 2.7, fill: colors.hubSoft, halo: colors.halo });
   clone.appendChild(hub);
   addText(clone, 50, 100 + PAD + CAPTION_ROOM / 2 - 1.5, caption, { size: 2.9, fill: colors.muted });
 
