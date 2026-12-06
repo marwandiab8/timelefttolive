@@ -583,7 +583,13 @@ function HubContent({ hovering, categoryAnalysis, pointAnalysis, centerSession, 
       <p>{title}</p>
       <strong>{total}</strong>
       <span>tracked time</span>
-      {activeCount > 0 && <small><i className="life-wheel-pulse" aria-hidden="true" />{activeCount} in progress · updated {clockFormatter.format(now)}</small>}
+      {/* Two unbreakable halves, so a narrow hub puts "updated …" on its own line, never the "PM". */}
+      {activeCount > 0 && (
+        <small className="hub-live">
+          <span><i className="life-wheel-pulse" aria-hidden="true" />{activeCount} in progress</span>
+          <span><span className="hub-live-sep">·</span>updated {clockFormatter.format(now)}</span>
+        </small>
+      )}
     </>
   );
 }
@@ -662,6 +668,13 @@ function WheelDefs({ id, segments, theme, palette }) {
         <stop offset="0.9" stopColor={palette.seat} /><stop offset="1" stopColor={theme === 'dark' ? '#05080b' : '#9aa6ab'} />
       </radialGradient>
       <clipPath id={`${id}-hubclip`}><circle cx={C} cy={C} r={IR - 0.6} /></clipPath>
+      {/* The etched logo's two copies: one black, one a bright grey (the logo's own shape, alpha kept). */}
+      <filter id={`${id}-etchdark`} colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+      </filter>
+      <filter id={`${id}-etchlight`} colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0.85 2.86 0.29 0 0  0.85 2.86 0.29 0 0  0.85 2.86 0.29 0 0  0 0 0 1 0" />
+      </filter>
       {segments.map((segment, index) => {
         const stops = segment.untracked ? frostedStops(theme) : sliceStops(segment.color);
         return (
@@ -767,8 +780,10 @@ function WheelHub({ id, material, theme, palette }) {
         <g clipPath={`url(#${id}-hubclip)`}>
           <circle cx={C} cy={C} r={IR + 1.2} fill="none" stroke="#000" strokeOpacity={palette.hubShadow} strokeWidth="3.2" filter={`url(#${id}-soft)`} />
           {/* Marwan's K2 logo, etched into the lens: a dark and a light copy a hair apart. */}
-          <image href="/brand/k2-logo-watermark.png" x={C - 14.3} y={C - 13.7} width="28" height="28" style={{ filter: 'brightness(0)', opacity: palette.etchDark }} />
-          <image href="/brand/k2-logo-watermark.png" x={C - 13.7} y={C - 14.3} width="28" height="28" style={{ filter: 'brightness(4) grayscale(1)', opacity: palette.etchLight }} />
+          {/* SVG filters, not CSS ones: Safari ignores CSS filter functions on an SVG <image>, which
+              left the full-colour logo behind the hub text on the iPhone. */}
+          <image href="/brand/k2-logo-watermark.png" x={C - 14.3} y={C - 13.7} width="28" height="28" filter={`url(#${id}-etchdark)`} opacity={palette.etchDark} />
+          <image href="/brand/k2-logo-watermark.png" x={C - 13.7} y={C - 14.3} width="28" height="28" filter={`url(#${id}-etchlight)`} opacity={palette.etchLight} />
         </g>
       )}
       {!crystal && <image href="/brand/k2-logo-watermark.png" x={C - 14} y={C - 14} width="28" height="28" opacity={theme === 'dark' ? 0.14 : 0.1} />}
