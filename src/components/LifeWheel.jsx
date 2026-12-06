@@ -583,7 +583,13 @@ function HubContent({ hovering, categoryAnalysis, pointAnalysis, centerSession, 
       <p>{title}</p>
       <strong>{total}</strong>
       <span>tracked time</span>
-      {activeCount > 0 && <small><i className="life-wheel-pulse" aria-hidden="true" />{activeCount} in progress · updated {clockFormatter.format(now)}</small>}
+      {/* Two unbreakable halves, so a narrow hub puts "updated …" on its own line, never the "PM". */}
+      {activeCount > 0 && (
+        <small className="hub-live">
+          <span><i className="life-wheel-pulse" aria-hidden="true" />{activeCount} in progress</span>
+          <span><span className="hub-live-sep">·</span>updated {clockFormatter.format(now)}</span>
+        </small>
+      )}
     </>
   );
 }

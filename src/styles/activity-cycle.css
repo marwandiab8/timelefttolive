@@ -172,6 +172,10 @@
   white-space: nowrap;
 }
 
+.life-wheel-center .hub-live > span + span {
+  gap: 0.3em;
+}
+
 .cycle-date-actions {
   display: flex;
   align-items: center;
@@ -426,6 +430,22 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* "● 1 in progress · updated 5:32 PM": one line where it fits, otherwise two lines split at the
+   dot (which then goes), never inside the time. */
+.life-wheel-center .hub-live {
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.3em;
+  row-gap: 1px;
+}
+
+.life-wheel-center .hub-live > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .life-wheel-pulse {
@@ -3057,6 +3077,16 @@
 
   .life-wheel-center small {
     font-size: 0.54rem;
+  }
+
+  /* The phone's hub is too narrow for one line: always two, without the dot. */
+  .life-wheel-center .hub-live > span {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+
+  .life-wheel-center .hub-live-sep {
+    display: none;
   }
 
   .life-wheel {
