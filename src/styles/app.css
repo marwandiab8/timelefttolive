@@ -1079,6 +1079,21 @@ button.search-result:focus-visible {
   font-size: 0.92rem;
 }
 
+/* "Brought back what you hadn't saved yet", above the form when a draft is restored. */
+.weekly-review-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 6px 6px 6px 12px;
+  border-left: 3px solid #e5b95f;
+  border-radius: 6px;
+  background: var(--card-well);
+  font-size: 0.92rem;
+}
+
 .weekly-review-choice {
   padding: 12px 14px 14px;
 }
@@ -2378,6 +2393,10 @@ button.search-result:focus-visible {
 .app-shell[data-calendar-theme="light"] .plan-dialog,
 .app-shell[data-calendar-theme="light"] .weekly-review-dialog {
   background: #ffffff;
+}
+
+.app-shell[data-calendar-theme="light"] .weekly-review-draft {
+  border-left-color: #8a5f0a;
 }
 
 .app-shell[data-calendar-theme="light"] .week-review-summary {
