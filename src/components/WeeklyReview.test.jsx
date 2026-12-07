@@ -49,8 +49,19 @@ describe('WeeklyReviewCard', () => {
   it('offers to edit once the week is reviewed', () => {
     const html = renderToStaticMarkup(<WeeklyReviewCard calendar={calendar} today="2026-11-26" reviews={{ '2026-11-19': { rating: 4, intention: 'Sleep by 11' } }} onOpen={() => {}} />);
     expect(html).toContain('This week: Sleep by 11');
-    expect(html).toContain('Edit the review');
+    expect(html).toContain('Edit last week');
     expect(html).not.toContain('Skip');
+  });
+
+  it('offers this week before its last day, once last week is reviewed', () => {
+    const card = describeReviewCard({ birthDate, today: '2026-11-29', reviews: { '2026-11-19': { rating: 4 } }, skipped: [] });
+    expect(card).toMatchObject({ state: 'done', week: { start: '2026-11-19' }, thisWeek: { start: '2026-11-26', end: '2026-12-02' } });
+    const html = renderToStaticMarkup(<WeeklyReviewCard calendar={calendar} today="2026-11-29" reviews={{ '2026-11-19': { rating: 4 } }} onOpen={() => {}} />);
+    expect(html).toContain('Review this week');
+    // Once this week has its review, the card edits that one.
+    const done = renderToStaticMarkup(<WeeklyReviewCard calendar={calendar} today="2026-11-29" reviews={{ '2026-11-19': { rating: 4 }, '2026-11-26': { rating: 5 } }} onOpen={() => {}} />);
+    expect(done).toContain('Edit the review');
+    expect(done).not.toContain('Review this week');
   });
 });
 
