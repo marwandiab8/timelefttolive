@@ -372,6 +372,13 @@ export default function Dashboard() {
         uid={user.uid}
         email={user.email || ''}
         theme={calendarTheme}
+        today={currentDay}
+        reviews={reviewState.reviews}
+        onReview={(week) => {
+          window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+          setDigestOpen(false);
+          setReviewWeek(week);
+        }}
         onDone={() => {
           window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
           setDigestOpen(false);
