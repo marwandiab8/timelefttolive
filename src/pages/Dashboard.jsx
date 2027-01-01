@@ -7,6 +7,7 @@ import EmailVerificationNotice from '../components/EmailVerificationNotice.jsx';
 import EventManager from '../components/EventManager.jsx';
 import FamilyTimePanel from '../components/FamilyTimePanel.jsx';
 import LifeSummary from '../components/LifeSummary.jsx';
+import ActivityCalendarManager from '../components/ActivityCalendarManager.jsx';
 import ExternalSourcesManager from '../components/ExternalSourcesManager.jsx';
 import LifeHeatmap from '../components/LifeHeatmap.jsx';
 import PrimaryViewSwitcher from '../components/PrimaryViewSwitcher.jsx';
@@ -92,6 +93,7 @@ export default function Dashboard() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [showEvents, setShowEvents] = useState(false);
   const [showSources, setShowSources] = useState(false);
+  const [showActivityCalendar, setShowActivityCalendar] = useState(false);
   const [showViewers, setShowViewers] = useState(false);
   const [searching, setSearching] = useState(false);
   const [primaryView, setPrimaryView] = useState(viewFromLocation);
@@ -436,6 +438,7 @@ export default function Dashboard() {
             {calendarTheme === 'dark' ? 'Light background' : 'Dark background'}
           </button>
           {role === 'owner' && <button className="quiet-button" type="button" onClick={() => setShowSources(true)}>External sources</button>}
+          {role === 'owner' && <button className="quiet-button" type="button" onClick={() => setShowActivityCalendar(true)}>Google Calendar</button>}
           {role === 'owner' && <button className="quiet-button" type="button" onClick={() => setEditingProfile(true)}>Edit profile</button>}
           {role === 'owner' && <button className="quiet-button" type="button" onClick={() => setShowViewers(true)}>Manage viewers</button>}
           <button className="quiet-button" type="button" onClick={() => logOut()}>Sign out</button>
@@ -580,6 +583,7 @@ export default function Dashboard() {
         />
       )}
       {showEvents && <EventManager calendar={calendar} events={events} role={role} onClose={() => setShowEvents(false)} />}
+      {showActivityCalendar && <ActivityCalendarManager calendarId={calendar.id} onClose={() => setShowActivityCalendar(false)} />}
       {showSources && <ExternalSourcesManager calendarId={calendar.id} onClose={() => setShowSources(false)} />}
       {showViewers && <ViewerManager calendarId={calendar.id} viewers={viewers} onClose={() => setShowViewers(false)} />}
       </main>

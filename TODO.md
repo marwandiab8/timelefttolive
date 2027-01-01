@@ -1,5 +1,9 @@
 # To finish later
 
+## To deploy: activities in their own Google Calendar
+
+Built on 2027-01-01, not deployed. Steps in `docs/activity-google-calendar.md`, "One-time setup": turn on the Google Calendar API for `timelefttolive`, deploy `markActivityCalendarDays`, `syncActivityCalendar`, `activityCalendar` and hosting from `main`, then **Google Calendar**, **Turn on** in the app. The real Google Calendar hasn't been called yet, so watch the first run's log.
+
 ## Deployed (2026-11-29, late afternoon): edits keep their times (PR #25)
 
 `editActivityEntry` and hosting deployed from `main` at `0aeed14` through the deploy check. An edit can no longer leave a dated event, or a session's departure, without a time; the dialog reads Firestore Timestamps, sends only the times that changed, and points to Delete when a time is cleared. Why: three events had lost their `occurredAt` through the dialog and showed nowhere (details in PR #25 and `docs/activity-dashboard.md`, `editActivityEntry`).
