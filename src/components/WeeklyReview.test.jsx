@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { WeeklyReviewCard, describeReviewCard } from './WeeklyReview.jsx';
+import { WeeklyReviewCard, clearReviewDraft, describeReviewCard, readReviewDraft, writeReviewDraft } from './WeeklyReview.jsx';
 import { WeekReviewSummary } from './CalendarDrilldown.jsx';
 
 // Squares start on Thursdays in 2026 for this birthday: Nov 19 to 25 is last week on Nov 26, Nov 26 to Dec 2 this week.
@@ -51,6 +51,66 @@ describe('WeeklyReviewCard', () => {
     expect(html).toContain('This week: Sleep by 11');
     expect(html).toContain('Edit the review');
     expect(html).not.toContain('Skip');
+  });
+});
+
+describe('review drafts', () => {
+  const memoryStorage = () => {
+    const items = new Map();
+    return {
+      items,
+      getItem: (key) => (items.has(key) ? items.get(key) : null),
+      setItem: (key, value) => items.set(key, String(value)),
+      removeItem: (key) => items.delete(key)
+    };
+  };
+  const typed = { rating: '4', mattered: 'Long talk with Charlie', moment: '', intention: 'Gym twice', intentionKept: '', shareWithViewers: false };
+
+  it('brings back what was typed but not saved, for that calendar and week only', () => {
+    const storage = memoryStorage();
+    writeReviewDraft('c1', '2026-11-26', typed, null, storage, 1000);
+    expect(readReviewDraft('c1', '2026-11-26', null, storage)).toEqual(typed);
+    expect(readReviewDraft('c1', '2026-11-19', null, storage)).toBeNull();
+    expect(readReviewDraft('c2', '2026-11-26', null, storage)).toBeNull();
+  });
+
+  it('keeps a change to only the sharing choice', () => {
+    const storage = memoryStorage();
+    const saved = { rating: 4, mattered: 'Work', visibility: 'ownerOnly', updatedAt: { toMillis: () => 500 } };
+    writeReviewDraft('c1', '2026-11-26', { rating: '4', mattered: 'Work', shareWithViewers: true }, saved, storage, 1000);
+    expect(readReviewDraft('c1', '2026-11-26', saved, storage)).toMatchObject({ shareWithViewers: true });
+  });
+
+  it('keeps no draft that says the same as the saved review', () => {
+    const storage = memoryStorage();
+    const saved = { rating: 4, mattered: 'Long talk with Charlie', intention: 'Gym twice', visibility: 'ownerOnly' };
+    writeReviewDraft('c1', '2026-11-26', typed, saved, storage, 1000);
+    expect(storage.items.size).toBe(0);
+  });
+
+  it('drops a draft once the review has been saved since, here or on another device', () => {
+    const storage = memoryStorage();
+    writeReviewDraft('c1', '2026-11-26', typed, null, storage, 1000);
+    const savedLater = { rating: 2, mattered: 'From the phone', updatedAt: { toMillis: () => 2000 } };
+    expect(readReviewDraft('c1', '2026-11-26', savedLater, storage)).toBeNull();
+    expect(storage.items.size).toBe(0);
+  });
+
+  it('keeps a draft newer than the saved review, and clears it on request', () => {
+    const storage = memoryStorage();
+    const savedEarlier = { rating: 3, mattered: 'Short', updatedAt: { toMillis: () => 500 } };
+    writeReviewDraft('c1', '2026-11-26', typed, savedEarlier, storage, 1000);
+    expect(readReviewDraft('c1', '2026-11-26', savedEarlier, storage)).toEqual(typed);
+    clearReviewDraft('c1', '2026-11-26', storage);
+    expect(readReviewDraft('c1', '2026-11-26', savedEarlier, storage)).toBeNull();
+  });
+
+  it('ignores a broken draft and works with no storage at all', () => {
+    const storage = memoryStorage();
+    storage.setItem('weeklyReviewDraft:c1:2026-11-26', '{not json');
+    expect(readReviewDraft('c1', '2026-11-26', null, storage)).toBeNull();
+    expect(readReviewDraft('c1', '2026-11-26', null, null)).toBeNull();
+    expect(() => writeReviewDraft('c1', '2026-11-26', typed, null, null)).not.toThrow();
   });
 });
 

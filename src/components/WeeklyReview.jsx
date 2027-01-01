@@ -143,15 +143,90 @@ const formFrom = (review) => ({
   shareWithViewers: review?.visibility === 'viewers'
 });
 
+// What you've typed is kept in this browser as you go, one draft per calendar and week, so a stray click outside
+// the dialog, Escape, or Safari reloading the tab doesn't lose it. Saving the review clears the draft.
+const DRAFT_PREFIX = 'weeklyReviewDraft';
+const draftKey = (calendarId, weekStart) => `${DRAFT_PREFIX}:${calendarId}:${weekStart}`;
+const defaultStorage = () => {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+};
+// A form in one shape, so a draft and the saved review compare fairly (a saved rating is 4, a chosen one "4").
+const formFromForm = (form) => ({
+  rating: form?.rating ? String(form.rating) : '',
+  mattered: String(form?.mattered || ''),
+  moment: String(form?.moment || ''),
+  intention: String(form?.intention || ''),
+  intentionKept: String(form?.intentionKept || ''),
+  shareWithViewers: Boolean(form?.shareWithViewers)
+});
+const sameForm = (a, b) => JSON.stringify(formFromForm(a)) === JSON.stringify(formFromForm(b));
+
+/**
+ * The unsaved draft for this week, or null. A draft older than the saved review (saved since, perhaps on another
+ * device) is dropped, as is one that says the same as the saved review.
+ */
+export function readReviewDraft(calendarId, weekStart, existing, storage = defaultStorage()) {
+  if (!storage) return null;
+  const key = draftKey(calendarId, weekStart);
+  try {
+    const draft = JSON.parse(storage.getItem(key) || 'null');
+    if (!draft?.form || typeof draft.savedAt !== 'number') return null;
+    const form = formFromForm(draft.form);
+    const savedReviewAt = existing?.updatedAt?.toMillis?.() || 0;
+    if (savedReviewAt > draft.savedAt || sameForm(form, formFrom(existing))) {
+      storage.removeItem(key);
+      return null;
+    }
+    return form;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps `form` as this week's draft, or drops the draft when the form matches the saved review. */
+export function writeReviewDraft(calendarId, weekStart, form, existing, storage = defaultStorage(), now = Date.now()) {
+  if (!storage) return;
+  const key = draftKey(calendarId, weekStart);
+  try {
+    if (sameForm(form, formFrom(existing))) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify({ form: formFromForm(form), savedAt: now }));
+  } catch {
+    // Storage full or blocked (a private window): the dialog still works, just without the safety net.
+  }
+}
+
+export function clearReviewDraft(calendarId, weekStart, storage = defaultStorage()) {
+  try {
+    storage?.removeItem(draftKey(calendarId, weekStart));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
 export function WeeklyReviewDialog({ calendar, week, reviews, onClose }) {
   const existing = reviews[week.start] || null;
-  const [form, setForm] = useState(() => formFrom(existing));
+  const [restoredDraft] = useState(() => readReviewDraft(calendar.id, week.start, existing));
+  const [form, setForm] = useState(() => restoredDraft || formFrom(existing));
+  const [showRestored, setShowRestored] = useState(Boolean(restoredDraft));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const { numbers, error: loadError } = useWeekNumbers(calendar, week);
   const carried = carriedIntention(calendar.birthDate, week, reviews);
   const lines = describeWeekNumbers(numbers || existing?.numbers);
-  const update = (field) => (event) => setForm({ ...form, [field]: event.target.value });
+  const change = (next) => {
+    setForm(next);
+    writeReviewDraft(calendar.id, week.start, next, existing);
+  };
+  const update = (field) => (event) => change({ ...form, [field]: event.target.value });
+  const discardDraft = () => {
+    clearReviewDraft(calendar.id, week.start);
+    setForm(formFrom(existing));
+    setShowRestored(false);
+  };
 
   useEffect(() => {
     const onKey = (event) => {
@@ -168,6 +243,7 @@ export function WeeklyReviewDialog({ calendar, week, reviews, onClose }) {
     setError('');
     try {
       await saveWeeklyReview(calendar.id, buildReviewDocument(form, week, numbers || existing?.numbers || null), existing);
+      clearReviewDraft(calendar.id, week.start);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -192,6 +268,12 @@ export function WeeklyReviewDialog({ calendar, week, reviews, onClose }) {
         {loadError && <p className="error">{loadError}</p>}
 
         <form className="stack" onSubmit={handleSubmit}>
+          {showRestored && (
+            <p className="weekly-review-draft" role="status">
+              Brought back what you hadn't saved yet.
+              <button className="quiet-button" type="button" onClick={discardDraft}>{existing ? 'Go back to the saved review' : 'Start over'}</button>
+            </p>
+          )}
           {carried && (
             <fieldset className="weekly-review-choice">
               <legend>You meant to: {carried.text}</legend>
@@ -231,7 +313,7 @@ export function WeeklyReviewDialog({ calendar, week, reviews, onClose }) {
             <input value={form.intention} onChange={update('intention')} placeholder="Gym three times, call Mom on Sunday…" maxLength={500} />
           </label>
           <label className="checkbox-row">
-            <input type="checkbox" checked={form.shareWithViewers} onChange={(event) => setForm({ ...form, shareWithViewers: event.target.checked })} />
+            <input type="checkbox" checked={form.shareWithViewers} onChange={(event) => change({ ...form, shareWithViewers: event.target.checked })} />
             Share this review with viewers
           </label>
 
