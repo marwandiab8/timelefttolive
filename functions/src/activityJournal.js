@@ -261,6 +261,40 @@ async function detailForEvent({ sourceDb, lifeEventId, event, connection }) {
   throw new ActivityJournalError(404, "source_not_found", "The source record type is not supported.");
 }
 
+/**
+ * The journal details of life events the server already holds for one calendar (the activity calendar), with the same
+ * source and project checks as the page's endpoint. Records that are gone or out of scope are left out; anything else
+ * (GridlineAI unreachable) throws.
+ */
+async function loadJournalDetails({ timeDb, sourceDb, calendarId, events }) {
+  const connections = new Map();
+  const connectionFor = async (event) => {
+    const connectionId = safeId(event.connectionId);
+    if (!connectionId) return null;
+    if (!connections.has(connectionId)) {
+      const snapshot = await timeDb.collection("lifeCalendars").doc(calendarId).collection("sourceConnections").doc(connectionId).get();
+      const connection = snapshot.exists ? snapshot.data() || {} : null;
+      connections.set(connectionId, connection?.sourceApp === SOURCE_PROJECT_ID ? connection : null);
+    }
+    return connections.get(connectionId);
+  };
+  const details = [];
+  for (let index = 0; index < events.length; index += DETAIL_CONCURRENCY) {
+    const found = await Promise.all(events.slice(index, index + DETAIL_CONCURRENCY).map(async (event) => {
+      const connection = await connectionFor(event);
+      if (!connection) return null;
+      try {
+        return (await detailForEvent({ sourceDb, lifeEventId: event.id, event, connection })).detail;
+      } catch (error) {
+        if (error instanceof ActivityJournalError) return null;
+        throw error;
+      }
+    }));
+    details.push(...found.filter(Boolean));
+  }
+  return details;
+}
+
 function sendJson(res, status, body) {
   res.status(status).set("Cache-Control", "private, no-store").json(body);
 }
@@ -429,6 +463,7 @@ module.exports = {
   journalDetail,
   journalText,
   journalTitle,
+  loadJournalDetails,
   mediaDescriptor,
   sourceDocumentPath,
   sourceOccurredAt,

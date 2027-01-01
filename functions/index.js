@@ -16,13 +16,16 @@ const {
 const { cleanupLifeEventArtifacts } = require("./src/ingestion/lifeEventFoundation");
 const {
   createActivityMediaHandler,
-  createJournalDetailsHandler
+  createJournalDetailsHandler,
+  loadJournalDetails
 } = require("./src/activityJournal");
 const { editActivityEntry, deleteActivityEntry, restoreActivityEntry, createActivityEntry } = require("./src/activityEntries");
 const { syncCalendarEventLifeEvents, carryOngoingCalendarEvents } = require("./src/calendarLifeEvents");
 const { defineSecret } = require("firebase-functions/params");
 const { runWeeklyDigests, handleDigestCall } = require("./src/weeklyDigest");
 const { markActivityTotalsChanged } = require("./src/activityTotalsChanges");
+const { markActivityCalendarDays, syncActivityCalendars, handleActivityCalendarCall } = require("./src/activityCalendar");
+const { createGoogleCalendarClient } = require("./src/googleCalendarClient");
 
 admin.initializeApp();
 
@@ -224,5 +227,52 @@ exports.weeklyDigest = onCall({ region, secrets: [digestSmtpUser, digestSmtpPass
     return await handleDigestCall({ ...digestServices(), uid: request.auth.uid, data: request.data || {} });
   } catch (error) {
     throw new HttpsError(error.code || "internal", error.message || "The digest is unavailable.");
+  }
+});
+
+// The activities as events in a Google Calendar of their own (docs/activity-google-calendar.md), once the owner turns
+// it on in the app. A write to a life event marks the days it can change; every two minutes the marked days are
+// brought in line in Google Calendar. One run at a time, so two never write the same event.
+exports.markActivityCalendarDays = onDocumentWritten({
+  document: "lifeCalendars/{calendarId}/lifeEvents/{eventId}",
+  region: "us-central1",
+  retry: true
+}, async (event) => {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  await markActivityCalendarDays(admin.firestore(), { calendarId: event.params.calendarId, eventId: event.params.eventId, before, after });
+});
+
+exports.syncActivityCalendar = onSchedule({
+  schedule: "every 2 minutes",
+  timeZone: "America/Toronto",
+  region,
+  timeoutSeconds: 300,
+  memory: "512MiB",
+  maxInstances: 1,
+  concurrency: 1
+}, async () => {
+  const db = admin.firestore();
+  const totals = await syncActivityCalendars({
+    db,
+    client: createGoogleCalendarClient(),
+    loadJournals: (calendarId, events) => loadJournalDetails({ timeDb: db, sourceDb: activitySourceServices().sourceDb, calendarId, events }),
+    logger
+  });
+  if (totals.days) logger.info("Activity calendar synced", totals);
+});
+
+exports.activityCalendar = onCall({ region }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to use the activity calendar.");
+  try {
+    return await handleActivityCalendarCall({
+      db: admin.firestore(),
+      auth: admin.auth(),
+      client: createGoogleCalendarClient(),
+      uid: request.auth.uid,
+      data: request.data || {}
+    });
+  } catch (error) {
+    throw new HttpsError(error.code || "internal", error.message || "The activity calendar is unavailable.");
   }
 });

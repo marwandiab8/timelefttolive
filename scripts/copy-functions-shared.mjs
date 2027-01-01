@@ -1,6 +1,6 @@
-// Copies the pure utilities the Cloud Functions share with the app (the weekly digest and everything it imports) from
-// src/utils into functions/shared, which is generated and not committed. Runs before deploying functions, before the
-// functions tests and before the emulators start, so the copy can't drift from the app.
+// Copies the pure utilities the Cloud Functions share with the app (the weekly digest, the activity calendar and
+// everything they import) from src/utils into functions/shared, which is generated and not committed. Runs before
+// deploying functions, before the functions tests and before the emulators start, so the copy can't drift from the app.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'src', 'utils');
 const target = join(root, 'functions', 'shared');
-const ENTRY_POINTS = ['weeklyDigest.js'];
+const ENTRY_POINTS = ['weeklyDigest.js', 'activityCalendar.js'];
 
 const seen = new Set();
 const queue = [...ENTRY_POINTS];
