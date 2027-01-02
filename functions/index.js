@@ -259,7 +259,7 @@ exports.syncActivityCalendar = onSchedule({
     loadJournals: (calendarId, events) => loadJournalDetails({ timeDb: db, sourceDb: activitySourceServices().sourceDb, calendarId, events }),
     logger
   });
-  if (totals.days) logger.info("Activity calendar synced", totals);
+  if (totals.days || totals.history) logger.info("Activity calendar synced", totals);
 });
 
 exports.activityCalendar = onCall({ region }, async (request) => {
