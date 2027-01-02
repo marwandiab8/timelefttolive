@@ -1254,6 +1254,41 @@ test("a newer daily step total for the same day replaces the earlier one", async
   assert.equal(stored.revisionCount, 1);
 });
 
+test("an export with only part of a day never lowers that day's steps", async () => {
+  const db = new FakeFirestore();
+  const token = "t-steps-partial";
+  await setupAuthorized(db, token);
+  const steps = (count) => ({
+    schemaVersion: 1,
+    sourceApp: "aigridline",
+    sourceProjectId: "project-a",
+    sourceRecordId: "steps:2026-12-30",
+    eventType: "daily_steps",
+    occurredAt: "2026-12-30T12:00:00Z",
+    title: `${count.toLocaleString("en-US")} steps`,
+    metrics: { steps: count }
+  });
+  const ids = { calendarId: "calendar-1", connectionId: "conn-1", integrationId: "integration-conn-1" };
+  const stored = () => [...db._store.entries()].filter(([key]) => key.includes("/lifeEvents/")).map(([, value]) => value);
+
+  await ingestLifeEventSingle(db, makeReq({ ...ids, ...steps(10717) }, token), makeRes());
+  const single = makeRes();
+  await ingestLifeEventSingle(db, makeReq({ ...ids, ...steps(1298) }, token), single);
+  assert.equal(single.statusCode, 200);
+  assert.equal(single.payload.status, "success");
+  assert.equal(single.payload.duplicate, true);
+  assert.equal(stored()[0].title, "10,717 steps");
+  assert.equal(stored()[0].revisionCount, undefined);
+
+  // The same through the batch endpoint GridlineAI uses, then a fuller total, which still counts.
+  const batch = makeRes();
+  await ingestLifeEventBatch(db, makeReq({ ...ids, items: [steps(1298), steps(10800)] }, token), batch);
+  assert.equal(batch.payload.failed, 0);
+  assert.deepEqual(batch.payload.results.map((item) => item.duplicate), [true, false]);
+  assert.equal(stored().length, 1);
+  assert.equal(stored()[0].metrics.steps, 10800);
+});
+
 test("a night of sleep sent again with a later wake-up updates the same night", async () => {
   const db = new FakeFirestore();
   const token = "t-sleep-revise";

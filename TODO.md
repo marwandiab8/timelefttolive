@@ -1,5 +1,9 @@
 # To finish later
 
+## To deploy: a smaller step count never replaces a larger one
+
+Built on 2027-01-01, not deployed. From an up-to-date `main`: `firebase deploy --only functions:apiV1LifeEvents,functions:apiV1LifeEventsBatch,functions:ingestExternalDailyItem,functions:ingestExternalDailyItemsBatch --project timelefttolive`. Rules, indexes and hosting are unchanged. Why: partial Health Auto Export exports had replaced full days (2026-12-30 showed 1,298 steps instead of 10,717). This only protects a total that has already arrived; the phone's sleep and steps automation still has to send whole days (date range "Default").
+
 ## To deploy: activities in their own Google Calendar
 
 Built on 2027-01-01, not deployed. Steps in `docs/activity-google-calendar.md`, "One-time setup": turn on the Google Calendar API for `timelefttolive`, deploy `markActivityCalendarDays`, `syncActivityCalendar`, `activityCalendar` and hosting from `main`, then **Google Calendar**, **Turn on** in the app. The real Google Calendar hasn't been called yet, so watch the first run's log.
