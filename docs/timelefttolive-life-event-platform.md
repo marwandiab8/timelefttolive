@@ -207,6 +207,10 @@ Precedence rules to prevent double-counting
 
 Never delete overlapping real-world events solely due to overlap.
 
+A day's step total (`daily_steps`) is updated in place by a larger total for the same day. A smaller one is answered as a
+duplicate and the larger count is kept, because a phone export can hold only part of a day. To lower a count, edit it in
+the app.
+
 ## 8) Derived-data model
 All derived objects must carry source event lineage.
 

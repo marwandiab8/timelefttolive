@@ -440,6 +440,14 @@ function isRevisableUpdate(existing, payload) {
     && existing.sourceApp === payload.sourceApp;
 }
 
+// A day's steps only go up. Health Auto Export can send just part of a day ("Since Last Sync", or a past day's last
+// few hours), which arrives as a smaller total for the same day, so the larger count is kept.
+function isSmallerStepTotal(existing, payload) {
+  if (existing.eventType !== "daily_steps" || payload.eventType !== "daily_steps") return false;
+  const stored = existing.metrics?.steps;
+  return Number.isFinite(stored) && !(payload.metrics?.steps >= stored);
+}
+
 async function upsertLifeEventRecord(db, payload) {
   const calendarRef = db.collection("lifeCalendars").doc(payload.calendarId);
   const eventRef = calendarRef.collection("lifeEvents").doc(payload.idempotencyKey);
@@ -466,6 +474,16 @@ async function upsertLifeEventRecord(db, payload) {
       if (data.manualOverride) {
         return {
           status: "manual_override",
+          duplicate: true,
+          lifeEventId: eventRef.id,
+          idempotencyKey: payload.idempotencyKey,
+          schemaVersion: payload.schemaVersion,
+          receivedAt: data.receivedAt || now
+        };
+      }
+      if (isSmallerStepTotal(data, payload)) {
+        return {
+          status: "kept_larger_steps",
           duplicate: true,
           lifeEventId: eventRef.id,
           idempotencyKey: payload.idempotencyKey,
