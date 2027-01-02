@@ -1,8 +1,16 @@
 # To finish later
 
-## To deploy: activities in their own Google Calendar
+## Deployed (2027-01-01, evening): activities in their own Google Calendar (PRs #29 and #31)
 
-Built on 2027-01-01, not deployed. Steps in `docs/activity-google-calendar.md`, "One-time setup": turn on the Google Calendar API for `timelefttolive`, deploy `markActivityCalendarDays`, `syncActivityCalendar`, `activityCalendar` and hosting from `main`, then **Google Calendar**, **Turn on** in the app. The real Google Calendar hasn't been called yet, so watch the first run's log.
+`markActivityCalendarDays`, `syncActivityCalendar`, `activityCalendar` and hosting deployed from `main`, first at `a341104` (PR #29) and then at `d17fcdb` (PR #31, everything older too). The live site is at `d17fcdb`. Rules and indexes are unchanged.
+
+- **Turned on** at 7:04 PM, shared with marwandiab8@gmail.com. The last 90 days (from 2026-10-03) were in by 7:42 PM: 2,154 events, none refused, no failed run. Read through Claude's Google Calendar connector, 2027-01-01 has "Drive to GoodLife Guelph" 11:23 to 11:41 AM, "Gym visit at GoodLife Guelph", "Drive home" 1:00 to 1:21 PM and "Home (in progress)".
+- **History** started by itself at 7:42 PM: 150 events of the week before 2026-10-03 in its first run. At 150 writes every half hour the rest takes about a week; `activityCalendar/settings.firstDay` moves back as each week is finished and `historyDone` marks the end.
+- **PR #27 merged first** (owner's go-ahead): the live site had been built from its commit `4a6df51` on 2026-12-06 without being merged, so the deploy check refused hosting from `main` until it was in. PR #28 (review drafts) is still open and not live.
+- The Google Calendar API was turned on for `timelefttolive`. The first functions deploy needed `--force` once, to accept retry-on-failure for `markActivityCalendarDays`.
+- `npm run test:functions` 169 pass. `npm run test:frontend` 540 pass and the known `weeklyReview.test.js` 5 s timeout, which passes alone with a longer limit.
+- Reading the log: a run that spends its whole budget part-way through a batch of days logs nothing, so "Activity calendar synced" shows about every second run while a fill is on. `firebase functions:log` was about ten minutes behind; `gcloud logging read` with `resource.labels.service_name="syncactivitycalendar"` was current.
+- Not yet checked: the calendar side by side with the Activity page in the app, and the **Google Calendar** window's "how far back" line as the history moves.
 
 ## Deployed (2026-11-29, late afternoon): edits keep their times (PR #25)
 
