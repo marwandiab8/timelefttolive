@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { Timestamp } = require("firebase-admin/firestore");
 const {
-  dayRuns, daysOfEvent, handleActivityCalendarCall, markActivityCalendarDays, runBudget, syncActivityCalendars
+  addDays, dayRuns, daysOfEvent, handleActivityCalendarCall, markActivityCalendarDays, runBudget, syncActivityCalendars
 } = require("./activityCalendar");
 const { createGoogleCalendarClient, GoogleCalendarError } = require("./googleCalendarClient");
 
@@ -182,7 +182,7 @@ test("says so when the Calendar API is off, and a failed share doesn't leave a s
 test("nothing is marked or written while it is off", async () => {
   const db = fakeDb(seed());
   assert.deepEqual(await write(db, "d9", lifeEvent("start_drive", "2027-01-01T20:00:00Z")), []);
-  assert.deepEqual(await sync(db, fakeGoogle()), { calendars: 0, days: 0, created: 0, updated: 0, deleted: 0, refused: 0, failed: 0 });
+  assert.deepEqual(await sync(db, fakeGoogle()), { calendars: 0, days: 0, created: 0, updated: 0, deleted: 0, refused: 0, failed: 0, history: 0 });
 });
 
 test("a drive appears when it starts and the same event gets its end", async () => {
@@ -311,12 +311,66 @@ test("journal entries: the Shortcuts' own copies are left out, and an unreadable
   assert.equal(live().filter((event) => event.summary === "Journal entry").length, 1);
 });
 
-test("days before the start are never written, and later main-calendar days are", async () => {
-  const day = (dateId) => lifeEvent("calendar_event", `${dateId}T05:00:00Z`, { sourceApp: "timelefttolive", activityFamily: "calendar", title: `Trip ${dateId}`, metadata: { dateOnly: true, dateId } });
-  const { db, titles } = await started({ ...seed(), [`${LIFE}/c1`]: day("2026-03-01"), [`${LIFE}/c2`]: day("2027-02-10") });
+const calendarDay = (dateId) => lifeEvent("calendar_event", `${dateId}T05:00:00Z`, { sourceApp: "timelefttolive", activityFamily: "calendar", title: `Trip ${dateId}`, metadata: { dateOnly: true, dateId } });
+const settingsOf = (db) => db.store.get(SETTINGS);
+/** Later scheduled runs, half an hour apart, until the history is in. */
+async function historyIn(db, client, extra = {}) {
+  for (let run = 1; run < 60; run += 1) {
+    if (settingsOf(db).historyDone) return run;
+    await sync(db, client, { now: new Date(now.getTime() + (run * 30 * 60 * 1000)), ...extra, ...(extra.historyWrites ? { historyBudget: runBudget(extra.historyWrites) } : {}) });
+  }
+  return assert.fail("the history never finished");
+}
+
+test("later main-calendar days are written at once, older ones with the history, across empty decades", async () => {
+  const old = Object.fromEntries(["2026-08-01", "2026-07-20", "2018-01-14", "1975-02-24"].map((day) => [`${LIFE}/old-${day}`, calendarDay(day)]));
+  const { db, google, titles } = await started({ ...seed(), ...old, [`${LIFE}/next`]: calendarDay("2027-02-10") });
   assert.ok(titles().includes("Trip 2027-02-10"));
-  assert.ok(!titles().includes("Trip 2026-03-01"));
-  assert.deepEqual(await write(db, "c1", day("2026-03-01")), []);
+  const runs = await historyIn(db, google);
+  assert.ok(runs < 6, `took ${runs} runs`);
+  assert.deepEqual(titles().filter((title) => /^Trip/.test(title)), ["Trip 1975-02-24", "Trip 2018-01-14", "Trip 2026-07-20", "Trip 2026-08-01", "Trip 2027-02-10"]);
+
+  // Once it is in, a change to any day counts.
+  await write(db, "old-1975-02-24", { ...calendarDay("1975-02-24"), title: "Born" });
+  await syncAll(db, google);
+  assert.ok(titles().includes("Born"));
+});
+
+test("the history leaves no day out, in small steps, newest first", async () => {
+  const days = Array.from({ length: 60 }, (_, index) => addDays("2026-10-02", -index));
+  const db = fakeDb({ ...seed(), ...Object.fromEntries(days.map((day) => [`${LIFE}/o-${day}`, calendarDay(day)])) });
+  const google = fakeGoogle();
+  await call(db, google, "turnOn");
+  await syncAll(db, google);
+  google.log.length = 0;
+  await historyIn(db, google, { historyWrites: 10 });
+  assert.deepEqual(google.log.map(([action, title]) => `${action} ${title}`), days.map((day) => `insert Trip ${day}`).filter((line) => google.log.some(([, title]) => line.endsWith(title))));
+  const live = google.live(settingsOf(db).googleCalendarId).map((event) => event.summary);
+  for (const day of days) assert.ok(live.includes(`Trip ${day}`), day);
+});
+
+test("the history waits its turn: every half hour, after anything recent, and hours when Google says slow down", async () => {
+  const db = fakeDb({ ...seed(), [`${LIFE}/o1`]: calendarDay("2026-09-01"), [`${LIFE}/o2`]: calendarDay("2026-08-20") });
+  const google = fakeGoogle();
+  await call(db, google, "turnOn");
+  assert.equal((await sync(db, google)).history, 0); // recent days are still waiting
+  const at = (minutes) => new Date(now.getTime() + (minutes * 60 * 1000));
+  for (let run = 0; run < 20 && !settingsOf(db).historyNextMs; run += 1) await sync(db, google, { historyBudget: runBudget(1) });
+  const reached = settingsOf(db).firstDay;
+  assert.equal((await sync(db, google, { now: at(10) })).history, 0);
+  const busy = { ...google, insertEvent: async () => { throw new GoogleCalendarError("busy", 403, "Calendar usage limits exceeded."); } };
+  assert.equal((await sync(db, busy, { now: at(31) })).failed, 0);
+  assert.equal((await sync(db, google, { now: at(120) })).history, 0);
+  assert.ok(settingsOf(db).firstDay <= reached);
+  assert.equal((await sync(db, google, { now: at(31 + 361) })).history, 1);
+  assert.ok(google.live(settingsOf(db).googleCalendarId).some((event) => event.summary === "Trip 2026-08-20"));
+});
+
+test("a change to a day the history hasn't reached waits for it", async () => {
+  const { db } = await started({ ...seed(), [`${LIFE}/o1`]: calendarDay("2026-03-01") });
+  db.store.set(SETTINGS, { ...settingsOf(db), firstDay: "2026-10-03", historyDone: false });
+  assert.deepEqual(await write(db, "o1", calendarDay("2026-03-01")), []);
+  assert.deepEqual(await write(db, "o2", calendarDay("2026-09-30")), ["2026-09-29", "2026-09-30"]);
 });
 
 test("days: a night marks the evening before, and neighbours run together", () => {

@@ -3,11 +3,14 @@ import { activityCalendar } from '../services/activityCalendar.js';
 
 const timeLabel = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+const dayLabel = (dateId) => new Date(`${dateId}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
 /** How it stands, in a sentence or two. */
 export function describeActivityCalendar(status) {
   if (!status?.enabled) return status?.link ? 'Off. The calendar stays as it was.' : 'Off.';
   const parts = [`On, shared with ${status.sharedWith}.`];
   if (status.waitingDays) parts.push(`${status.waitingDays} ${status.waitingDays === 1 ? 'day is' : 'days are'} still being filled in.`);
+  else if (status.firstDay && !status.historyDone) parts.push(`Older activities are being added a little at a time; it goes back to ${dayLabel(status.firstDay)} so far.`);
   if (status.lastSyncAt) parts.push(`Last updated ${timeLabel(status.lastSyncAt)}.`);
   return parts.join(' ');
 }
@@ -25,7 +28,7 @@ export function ActivityCalendarPanel({ status, busy, error, onTurnOn, onTurnOff
           : <button className="primary" type="button" onClick={onTurnOn} disabled={!status || Boolean(busy)}>{busy ? 'Setting up…' : 'Turn on'}</button>}
         {status?.enabled && status.link && <a href={status.link} target="_blank" rel="noreferrer">Add it to my Google Calendar</a>}
       </div>
-      <p className="muted">It starts with the last 90 days. Journal entries show only that there was one, and photos stay in the app. Nothing in it marks you as busy or sends a reminder.</p>
+      <p className="muted">It starts with the last 90 days, then works back through everything older over about a week. Journal entries show only that there was one, and photos stay in the app. Nothing in it marks you as busy or sends a reminder.</p>
     </div>
   );
 }

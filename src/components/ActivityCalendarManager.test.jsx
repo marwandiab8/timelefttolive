@@ -24,6 +24,12 @@ describe('the activity calendar switch', () => {
     expect(html).toContain('Turn off');
   });
 
+  it('says how far back it goes until the history is in', () => {
+    const filled = { ...on, waitingDays: 0, firstDay: '2024-03-10', historyDone: false };
+    expect(renderToStaticMarkup(<ActivityCalendarPanel status={filled} />)).toContain('it goes back to Mar 10, 2024 so far.');
+    expect(renderToStaticMarkup(<ActivityCalendarPanel status={{ ...filled, historyDone: true }} />)).not.toContain('so far');
+  });
+
   it('shows what went wrong', () => {
     expect(renderToStaticMarkup(<ActivityCalendarPanel status={{ ...on, lastError: 'The API is off.' }} />)).toContain('The API is off.');
   });

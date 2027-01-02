@@ -18,8 +18,8 @@ It is off until the owner turns it on: **Google Calendar** in the calendar view'
 | A journal entry | "Journal entry" at its time. Its words stay in the app. |
 | Photos and files | Left out. |
 
-Events never mark the owner as busy and have no reminders. Turning it on fills in the last 90 days and everything after;
-older days are never written. A change shows within about two minutes.
+Events never mark the owner as busy and have no reminders. Turning it on fills in the last 90 days and everything after,
+then works back through everything older (see "Older activities"). A change shows within about two minutes.
 
 ## How it works
 
@@ -33,7 +33,8 @@ older days are never written. A change shows within about two minutes.
 | The switch | `src/components/ActivityCalendarManager.jsx` |
 
 State is under `lifeCalendars/{id}`: `activityCalendar/settings`, `activityCalendarDays/{day}` (waiting) and
-`activityCalendarItems/{Google event id}` (a hash of what was last written). No Firestore rule matches them, so only the
+`activityCalendarItems/{Google event id}` (a hash of what was last written). `settings.firstDay` is how far back the
+calendar goes so far. No Firestore rule matches them, so only the
 functions can read or write them.
 
 - **Sign-in:** the functions' own service account creates the calendar and shares it, as owner, with the calendar
@@ -44,6 +45,16 @@ functions can read or write them.
   calendar turns this off, with a note in the app; turning it on again makes a new one.
 - **Turn off** stops the updates and leaves the calendar.
 - **Limits:** if Google asks to slow down, the rest waits for the next run.
+
+### Older activities
+
+Once nothing recent is waiting, `syncActivityCalendar` works back from `settings.firstDay` a week at a time, newest
+first, every half hour, with at most 150 writes each time: about 7,000 events a day, so roughly a week for 50,000 life
+events. Google limits how many events an account may create "in a short period" and doesn't publish the number for
+ordinary accounts, and going over it could hold up the live updates too, so this is deliberately slow. If Google does ask to slow
+down, the history waits six hours. An empty stretch is jumped over, and `settings.historyDone` marks the end. It starts
+by itself for a calendar that was turned on before this existed. The **Google Calendar** window in the app says how far
+back it goes. Turning it off and on again goes over everything once more but writes only what changed.
 
 ## One-time setup
 

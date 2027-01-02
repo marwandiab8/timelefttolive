@@ -14,8 +14,15 @@ const { eventSpanMs } = require("./activityTotalsChanges");
 const CALENDAR_NAME = "Time Left To Live Activities";
 const TIME_ZONE = "America/Toronto";
 const DAY_MS = 24 * 3600 * 1000;
-// Turning it on fills in this much history; earlier days are never written.
-const HISTORY_DAYS = 90;
+// Turning it on fills in the last 90 days at once. Everything older follows, newest first, a little at a time: Google
+// slows down or blocks an account that creates very many events in a short while, and doesn't say how many that is, so
+// this makes at most about 7,000 a day, and waits hours, not minutes, if it is ever told to slow down.
+const RECENT_DAYS = 90;
+const HISTORY_RUN_DAYS = 7;
+const HISTORY_WRITES = 150;
+const HISTORY_RUNS = 12;
+const HISTORY_EVERY_MS = 30 * 60 * 1000;
+const HISTORY_BUSY_MS = 6 * 3600 * 1000;
 const MAX_MARKED_DAYS = 40;
 const DAYS_PER_RUN = 14;
 // Google allows 600 calls a minute for one account; a run makes them one after another and stops well before its time
@@ -81,7 +88,9 @@ async function markActivityCalendarDays(db, { calendarId, eventId, before, after
   if (!settings.enabled) return [];
   const days = new Set([...daysOfEvent(before), ...daysOfEvent(after)]);
   for (const item of (await paths.items.where("sourceIds", "array-contains", eventId).get()).docs) days.add(item.data().day);
-  const marked = [...days].filter((day) => !settings.firstDay || day >= settings.firstDay).sort();
+  // Days the history hasn't reached yet wait for it; the week it is on now counts as reached.
+  const reached = settings.firstDay && !settings.historyDone ? addDays(settings.firstDay, -HISTORY_RUN_DAYS) : "";
+  const marked = [...days].filter((day) => day >= reached).sort();
   await Promise.all(marked.map((day) => markDay(paths, day)));
   return marked;
 }
@@ -163,7 +172,7 @@ async function syncDayRun({ paths, calendarId, settings, client, loadJournals, l
   }
 
   for (const { id, plan, hash, isNew, remove } of work) {
-    if (!budget.take()) return false;
+    if (!budget.take()) return { done: false };
     if (remove) {
       await client.deleteEvent(settings.googleCalendarId, id).catch((error) => {
         if (error.kind !== "not-found") throw error;
@@ -187,7 +196,7 @@ async function syncDayRun({ paths, calendarId, settings, client, loadJournals, l
       key: plan.key, day: plan.day, hash, open: plan.open, journal: plan.journal, sourceIds: plan.sourceIds, ...(refused ? { refused } : {})
     });
   }
-  return true;
+  return { done: true, empty: !planned.length && !existing.size };
 }
 
 /** Brings one calendar's marked days in line. Returns what it did; throws when Google can't be reached or refuses. */
@@ -201,7 +210,7 @@ async function syncActivityCalendar({ db, calendarId, settings, client, loadJour
   const open = (await paths.items.where("open", "==", true).get()).docs.map((doc) => doc.data().day);
   const markOf = new Map(marks.map((item) => [item.dateId, item.mark]));
   for (const run of dayRuns([...markOf.keys(), ...open])) {
-    const done = await syncDayRun({ paths, calendarId, settings, client, loadJournals, logger, shared, now, run, budget, counts });
+    const { done } = await syncDayRun({ paths, calendarId, settings, client, loadJournals, logger, shared, now, run, budget, counts });
     if (!done) break;
     for (const [dateId, mark] of markOf) {
       if (dateId < run.firstDay || dateId > run.lastDay) continue;
@@ -217,6 +226,37 @@ async function syncActivityCalendar({ db, calendarId, settings, client, loadJour
   return counts;
 }
 
+/**
+ * Works back from settings.firstDay through everything older, a week at a time, and moves firstDay back as it goes.
+ * An empty stretch is jumped over, so a few dates decades ago don't take weeks to reach.
+ */
+async function fillHistory({ db, calendarId, settings, client, loadJournals, logger, now, budget }) {
+  const paths = refs(db, calendarId);
+  const counts = { created: 0, updated: 0, deleted: 0, refused: 0 };
+  const shared = await loadShared();
+  let firstDay = settings.firstDay;
+  for (let count = 0; count < HISTORY_RUNS; count += 1) {
+    const run = { firstDay: addDays(firstDay, -HISTORY_RUN_DAYS), lastDay: addDays(firstDay, -1) };
+    const { done, empty } = await syncDayRun({ paths, calendarId, settings, client, loadJournals, logger, shared, now, run, budget, counts });
+    if (!done) break;
+    firstDay = run.firstDay;
+    let historyDone = false;
+    if (empty) {
+      const [earlier] = (await paths.lifeEvents
+        .where("occurredAt", "<", Timestamp.fromDate(shared.getPeriodBounds("day", firstDay).start))
+        .orderBy("occurredAt", "desc")
+        .limit(1)
+        .get()).docs;
+      // Up to the day after it: a date-only event's time can fall on the evening before its day.
+      if (earlier) firstDay = [firstDay, addDays(dateIdOf(earlier.data().occurredAt.toMillis()), 2)].sort()[0];
+      else historyDone = true;
+    }
+    await paths.settings.set({ firstDay, historyDone }, { merge: true });
+    if (historyDone) break;
+  }
+  return counts;
+}
+
 function runBudget(writes = WRITES_PER_RUN, ms = RUN_MS, clock = Date.now) {
   const until = clock() + ms;
   let left = writes;
@@ -224,8 +264,8 @@ function runBudget(writes = WRITES_PER_RUN, ms = RUN_MS, clock = Date.now) {
 }
 
 /** The scheduled run: every calendar that has it turned on. */
-async function syncActivityCalendars({ db, client, loadJournals, logger, now = new Date(), budget = runBudget() }) {
-  const totals = { calendars: 0, days: 0, created: 0, updated: 0, deleted: 0, refused: 0, failed: 0 };
+async function syncActivityCalendars({ db, client, loadJournals, logger, now = new Date(), budget = runBudget(), historyBudget = runBudget(HISTORY_WRITES) }) {
+  const totals = { calendars: 0, days: 0, created: 0, updated: 0, deleted: 0, refused: 0, failed: 0, history: 0 };
   for (const calendar of (await db.collection("lifeCalendars").get()).docs) {
     const settingsRef = refs(db, calendar.id).settings;
     const settings = (await settingsRef.get()).data() || {};
@@ -236,6 +276,19 @@ async function syncActivityCalendars({ db, client, loadJournals, logger, now = n
       for (const key of Object.keys(counts)) totals[key] += counts[key];
       if (Object.values(counts).some(Boolean) || settings.lastError) {
         await settingsRef.set({ lastSyncAt: FieldValue.serverTimestamp(), lastError: "" }, { merge: true });
+      }
+      // Older days only once nothing recent is waiting.
+      if (settings.firstDay && !settings.historyDone && now.getTime() >= (settings.historyNextMs || 0)
+        && !(await refs(db, calendar.id).days.limit(1).get()).docs.length) {
+        await settingsRef.set({ historyNextMs: now.getTime() + HISTORY_EVERY_MS }, { merge: true });
+        try {
+          const older = await fillHistory({ db, calendarId: calendar.id, settings, client, loadJournals, logger, now, budget: historyBudget });
+          for (const key of Object.keys(older)) totals[key] += older[key];
+          totals.history += 1;
+        } catch (error) {
+          if (error.kind === "busy") await settingsRef.set({ historyNextMs: now.getTime() + HISTORY_BUSY_MS }, { merge: true });
+          throw error;
+        }
       }
     } catch (error) {
       if (error.kind === "busy") {
@@ -265,6 +318,7 @@ async function statusOf(paths) {
     sharedWith: settings.sharedWith || "",
     link: settings.googleCalendarId ? calendarLink(settings.googleCalendarId) : "",
     firstDay: settings.firstDay || "",
+    historyDone: Boolean(settings.historyDone),
     lastSyncAt: settings.lastSyncAt?.toDate ? settings.lastSyncAt.toDate().toISOString() : null,
     lastError: settings.lastError || "",
     waitingDays: waiting
@@ -318,11 +372,12 @@ async function turnOn({ db, auth, client, paths, uid, now }) {
   }
 
   const today = dateIdOf(now.getTime());
-  const firstDay = addDays(today, -HISTORY_DAYS);
-  await paths.settings.set({ enabled: true, googleCalendarId, sharedWith, firstDay, lastError: "", turnedOnAt: Timestamp.fromDate(now) }, { merge: true });
+  const firstDay = addDays(today, -RECENT_DAYS);
+  // Starting over from here also picks up what changed while it was off; what is already written is only checked.
+  await paths.settings.set({ enabled: true, googleCalendarId, sharedWith, firstDay, historyDone: false, historyNextMs: 0, lastError: "", turnedOnAt: Timestamp.fromDate(now) }, { merge: true });
   // Main-calendar events already planned for later have their life events already, so their days are marked now.
   const later = await paths.lifeEvents.where("occurredAt", ">", Timestamp.fromDate(now)).get();
-  const days = new Set(Array.from({ length: HISTORY_DAYS + 1 }, (_, index) => addDays(today, -index)));
+  const days = new Set(Array.from({ length: RECENT_DAYS + 1 }, (_, index) => addDays(today, -index)));
   for (const doc of later.docs) for (const day of daysOfEvent(doc.data())) if (day >= firstDay) days.add(day);
   const list = [...days];
   for (let index = 0; index < list.length; index += 400) {
@@ -346,8 +401,9 @@ async function handleActivityCalendarCall({ db, auth, client, uid, data = {}, no
 }
 
 module.exports = {
+  addDays,
   CALENDAR_NAME,
-  HISTORY_DAYS,
+  RECENT_DAYS,
   dayRuns,
   daysOfEvent,
   googleEventId,
