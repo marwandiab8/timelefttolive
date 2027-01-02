@@ -78,6 +78,8 @@ export function describeReviewCard({ birthDate, today, reviews, skipped }) {
   return {
     state: 'done',
     week: last,
+    // This week's square can be reviewed early (on a Sunday, say, when the square ends midweek).
+    thisWeek: current,
     headline: lastReview.intention ? `This week: ${lastReview.intention}` : `Last week was ${ratingLabel(lastReview.rating).toLowerCase() || 'reviewed'}`,
     lines: [
       lastReview.rating && lastReview.intention ? `Last week, ${weekRangeLabel(last, now)}, was ${ratingLabel(lastReview.rating).toLowerCase()}` : '',
@@ -104,7 +106,10 @@ export function WeeklyReviewCard({ calendar, today, reviews, onOpen }) {
             <button className="quiet-button" type="button" onClick={() => setSkipped(writeSkipped(card.week.start))}>Skip</button>
           </>
         ) : (
-          card.week && <button className="quiet-button" type="button" onClick={() => onOpen(card.week)}>Edit the review</button>
+          <>
+            {card.thisWeek && <button className="quiet-button" type="button" onClick={() => onOpen(card.thisWeek)}>Review this week</button>}
+            {card.week && <button className="quiet-button" type="button" onClick={() => onOpen(card.week)}>{card.thisWeek ? 'Edit last week' : 'Edit the review'}</button>}
+          </>
         )}
         <a className="quiet-button" href="#digest">Sunday digest</a>
       </div>

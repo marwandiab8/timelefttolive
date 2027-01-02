@@ -11,6 +11,8 @@ import {
   thisDeviceTokenId
 } from '../services/weeklyDigest.js';
 import { parseDateId } from '../utils/dateUtils.js';
+import { digestWeek } from '../utils/weeklyDigest.js';
+import { lifeWeekFor } from '../utils/weeklyReview.js';
 
 /** What a send did, in a sentence: "Notification sent to 1 device. Email sent." */
 export function describeSendResults(results = {}) {
@@ -24,6 +26,22 @@ export function describeSendResults(results = {}) {
 }
 
 const sundayLabel = (dateId) => parseDateId(dateId).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+/**
+ * The review to offer from the digest: the life-calendar square holding the digest's Sunday. Squares start on the
+ * birthday's weekday, so it rarely matches the digest's Monday to Sunday; the dates are spelled out.
+ */
+export function digestReview({ birthDate, today, reviews = {} }) {
+  if (!birthDate || !today) return null;
+  const week = lifeWeekFor(birthDate, digestWeek(today).end);
+  if (!week) return null;
+  const reviewed = Boolean(reviews[week.start]);
+  return {
+    week,
+    label: reviewed ? 'Edit this week’s review' : 'Review this week',
+    range: `${sundayLabel(week.start)} to ${sundayLabel(week.end)}`
+  };
+}
 
 /** The digest itself, as it goes out (the email's sections; the notification is its first line). */
 export function DigestPreview({ digest }) {
@@ -68,7 +86,7 @@ export function DigestPreview({ digest }) {
  * The Sunday digest (#digest): this week's, as it would be sent, and the switches for sending it. Owner only.
  * Tapping the notification or the email's link lands here.
  */
-export default function WeeklyDigestPage({ calendar, uid, email, theme, onDone }) {
+export default function WeeklyDigestPage({ calendar, uid, email, theme, today, reviews, onReview, onDone }) {
   const [digest, setDigest] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const { settings, error: settingsError } = useDigestSettings(calendar.id);
@@ -78,6 +96,7 @@ export default function WeeklyDigestPage({ calendar, uid, email, theme, onDone }
   const [error, setError] = useState('');
   const [deviceId, setDeviceId] = useState(thisDeviceTokenId);
   const availability = pushAvailability();
+  const review = onReview ? digestReview({ birthDate: calendar.birthDate, today, reviews }) : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +152,14 @@ export default function WeeklyDigestPage({ calendar, uid, email, theme, onDone }
 
       <section className="digest-section">
         {digest ? <DigestPreview digest={digest} /> : <p className="muted">{previewError || 'Putting the week together…'}</p>}
+        {review && (
+          <div className="digest-review">
+            <div className="digest-actions">
+              <button className="primary" type="button" onClick={() => onReview(review.week)}>{review.label}</button>
+            </div>
+            <p className="muted">Your life-calendar week: {review.range}.</p>
+          </div>
+        )}
       </section>
 
       <section className="digest-section stack" aria-label="Sending the digest">

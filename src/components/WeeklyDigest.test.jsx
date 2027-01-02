@@ -16,7 +16,7 @@ vi.mock('../services/weeklyDigest.js', () => ({
   thisDeviceTokenId: () => ''
 }));
 
-const { default: WeeklyDigestPage, DigestPreview, describeSendResults } = await import('./WeeklyDigest.jsx');
+const { default: WeeklyDigestPage, DigestPreview, describeSendResults, digestReview } = await import('./WeeklyDigest.jsx');
 const { buildWeeklyDigest } = await import('../utils/weeklyDigest.js');
 
 describe('the digest page', () => {
@@ -30,6 +30,19 @@ describe('the digest page', () => {
     expect(html).toContain('open Time Left from the home screen');
     expect(html).toContain('Notification sent to 1 device.');
     expect(html).toContain('Send me a test now');
+    expect(html).not.toContain('Review this week');
+  });
+
+  it('offers to review this week: the life-calendar square holding the digest’s Sunday', () => {
+    // Squares start on Thursdays in 2026 for this birthday, so Sunday Dec 6 sits in Dec 3 to Dec 9.
+    const calendar = { id: 'c1', birthDate: '1985-03-12' };
+    const html = renderToStaticMarkup(<WeeklyDigestPage calendar={calendar} uid="u1" today="2026-12-06" reviews={{}} onReview={() => {}} onDone={() => {}} />);
+    expect(html).toContain('Review this week');
+    expect(html).toMatch(/Your life-calendar week: Thu, Dec 3 to Wed, Dec 9\./);
+    expect(digestReview({ birthDate: calendar.birthDate, today: '2026-12-06' }).week).toMatchObject({ start: '2026-12-03', end: '2026-12-09' });
+    // Midweek the digest is about the week that ended last Sunday.
+    expect(digestReview({ birthDate: calendar.birthDate, today: '2026-12-08' }).week).toMatchObject({ start: '2026-12-03' });
+    expect(digestReview({ birthDate: calendar.birthDate, today: '2026-12-06', reviews: { '2026-12-03': { rating: 4 } } }).label).toBe('Edit this week’s review');
   });
 
   it('describes what a send did', () => {

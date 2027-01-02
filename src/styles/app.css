@@ -4117,6 +4117,17 @@ button.search-result:focus-visible {
   border-left: 3px solid color-mix(in srgb, #d99a2b 70%, transparent);
 }
 
+.digest-review {
+  display: grid;
+  gap: 6px;
+  margin-top: 22px;
+}
+
+.digest-review p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
 .digest-push-line {
   margin-top: 18px;
   font-size: 0.9rem;
